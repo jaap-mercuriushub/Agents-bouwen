@@ -35,13 +35,16 @@ AdPage-container uit `config/webshops.json` (Gloeilampgoedkoop, Evolar, Meerdanl
 | conversie | Google Ads-kosten | `query_google_ads`, alle accounts van de container | som (lager is beter) |
 | conversie | ROAS Google Ads | conversiewaarde ÷ kosten | gemiddelde |
 
-Wat een bron niet levert, wordt een **bronopmerking**; de agent verzint nooit een waarde. Bekend
-op 4 december 2026:
+Wat een bron niet levert, wordt een **bronopmerking**; de agent verzint nooit een waarde. Gezien in
+de testrun over november 2026 (4 december 2026):
 
-- **Search Console is voor Gloeilampgoedkoop niet gekoppeld in AdPage.** Organische klikken blijven
-  dan leeg tot je hem koppelt (AdPage → Integrations).
-- **Google Ads van Gloeilampgoedkoop:** het account Billigalampor.sek geeft een 403 (niet actief);
-  de andere 9 accounts komen wel binnen. Dat staat elke maand als opmerking in het resultaat.
+- **Search Console is bij geen van de vier containers gekoppeld in AdPage.** Organische klikken
+  blijven leeg tot je hem koppelt (AdPage → Integrations).
+- **Google Ads van Meerdanlicht is niet gekoppeld in AdPage**: Ads-kosten en ROAS blijven leeg.
+- **Inactieve Ads-accounts:** Billigalampor.sek (Gloeilampgoedkoop) en Evolarshop.com (Evolar) geven
+  een 403; de overige accounts komen wel binnen. Dat staat elke maand als opmerking in het resultaat.
+- **Isenvi: maar 4% van de sessies heeft een productweergave** (andere shops rond 50%). Waarschijnlijk
+  meet de view_item-tracking niet goed; controleer dat voordat je er een doel op zet.
 - **Retentie** (herhaalaankopen) zit er nog niet in: dat vraagt Magento-klantdata per order. Ahrefs en
   Elovate zijn voor deze KPI's niet nodig.
 
@@ -61,7 +64,8 @@ doelen. Weigert het veiligheidsfilter onterecht, dan maakt de API het af op een 
 
 ### Roadmap (handeling 4): Kwik
 
-De roadmap staat in Kwik, scherm **Roadmap** (repo KWIK, branch `claude/roadmap-kpis`):
+De roadmap staat in Kwik, scherm **Roadmap** (repo KWIK, branch `claude/roadmap-kpis`; tabellen en
+edge function staan sinds 4 december 2026 live):
 
 - Per kwartaal per webshop de KPI's per funnelfase met de maandwaarden, kwartaalstand, realisatie
   en status, plus de samenvatting, de vragen voor Jaap en de bronopmerkingen van de agent.
@@ -69,7 +73,7 @@ De roadmap staat in Kwik, scherm **Roadmap** (repo KWIK, branch `claude/roadmap-
   in Kwik meteen mee; de agent leest het doel bij de volgende run en schrijft het nooit over.
 - De agent leest en schrijft via de edge function `kwik-roadmap` met header `x-kwik-token`.
   Het token staat in Kwik in de tabel `kwik_private`, key `roadmap_token` (aangemaakt door migratie
-  `026_roadmap.sql`). Zet het in Railway als `KWIK_ROADMAP_TOKEN`, met `OPSLAG=kwik`.
+  `027_roadmap.sql`). Zet het in Railway als `KWIK_ROADMAP_TOKEN`, met `OPSLAG=kwik`.
 - Een run zonder Claude (`--zonder-ai`) werkt de cijfers bij en laat de vorige duiding staan.
 
 Zonder Kwik (`OPSLAG=bestand`): `roadmap.json` en `roadmap-<kwartaal>.md` op het Railway-volume;
