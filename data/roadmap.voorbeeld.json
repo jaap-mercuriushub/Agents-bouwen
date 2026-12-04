@@ -1,0 +1,32 @@
+{
+  "_toelichting": "Voorbeeldroadmap. Doelen zijn placeholders: vervang ze door de echte kwartaaldoelen.",
+  "kpi_definities": [
+    {"id": "sessies", "naam": "Sessies", "funnelfase": "awareness", "eenheid": "", "aggregatie": "som", "richting": "hoger_is_beter", "aliassen": ["sessions", "bezoeken"]},
+    {"id": "organische_klikken", "naam": "Organische klikken", "funnelfase": "awareness", "eenheid": "", "aggregatie": "som", "richting": "hoger_is_beter", "aliassen": ["organic clicks", "seo klikken"]},
+    {"id": "add_to_cart_ratio", "naam": "Add-to-cart-ratio", "funnelfase": "consideratie", "eenheid": "%", "aggregatie": "gemiddelde", "richting": "hoger_is_beter", "aliassen": ["atc ratio", "winkelwagenratio"]},
+    {"id": "conversieratio", "naam": "Conversieratio", "funnelfase": "conversie", "eenheid": "%", "aggregatie": "gemiddelde", "richting": "hoger_is_beter", "aliassen": ["conversion rate", "cr"]},
+    {"id": "omzet", "naam": "Omzet (excl. btw)", "funnelfase": "conversie", "eenheid": "EUR", "aggregatie": "som", "richting": "hoger_is_beter", "aliassen": ["revenue", "omzet excl btw"]},
+    {"id": "roas", "naam": "ROAS Google Ads", "funnelfase": "conversie", "eenheid": "x", "aggregatie": "gemiddelde", "richting": "hoger_is_beter", "aliassen": ["roas google"]},
+    {"id": "cpa", "naam": "Kosten per acquisitie", "funnelfase": "conversie", "eenheid": "EUR", "aggregatie": "gemiddelde", "richting": "lager_is_beter", "aliassen": ["cost per acquisition"]},
+    {"id": "herhaalaankoop_pct", "naam": "Herhaalaankopen", "funnelfase": "retentie", "eenheid": "%", "aggregatie": "laatste", "richting": "hoger_is_beter", "aliassen": ["repeat purchase rate"]}
+  ],
+  "kwartalen": {
+    "2026-Q4": {
+      "kpis": {
+        "sessies": {"doel": 450000, "maanden": {"2026-10": 152300}},
+        "organische_klikken": {"doel": 180000, "maanden": {"2026-10": 55100}},
+        "add_to_cart_ratio": {"doel": 8.5, "maanden": {"2026-10": 8.1}},
+        "conversieratio": {"doel": 2.4, "maanden": {"2026-10": 2.31}},
+        "omzet": {"doel": 1350000, "maanden": {"2026-10": 418000}},
+        "roas": {"doel": 6.0, "maanden": {"2026-10": 6.4}},
+        "cpa": {"doel": 14.0, "maanden": {"2026-10": 13.2}},
+        "herhaalaankoop_pct": {"doel": 32, "maanden": {"2026-10": 30.5}}
+      },
+      "initiatieven": [
+        {"naam": "Black Friday-campagne", "eigenaar": "Stefan", "kpis": ["omzet", "roas"]},
+        {"naam": "Categoriepagina's SEO", "eigenaar": "Guus", "kpis": ["organische_klikken", "sessies"]}
+      ],
+      "notities": []
+    }
+  }
+}

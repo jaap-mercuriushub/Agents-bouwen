@@ -1,0 +1,6 @@
+__pycache__/
+.venv/
+.pytest_cache/
+data/roadmap.json
+data/runs.jsonl
+.env
