@@ -1,56 +1,69 @@
-"""CLI voor n8n (Execute Command-node) of handmatig gebruik.
+"""Start de RV-01-roadmapagent. Railway draait dit als cronjob; handmatig kan ook:
 
-    python -m rv01_roadmap_kpi --rapport maandrapport.json --roadmap data/roadmap.json
-    cat maandrapport.json | python -m rv01_roadmap_kpi --roadmap data/roadmap.json
+    python -m rv01_roadmap_kpi                      # vorige maand, met Claude, opslaan
+    python -m rv01_roadmap_kpi --maand 2026-11 --droog
+    python -m rv01_roadmap_kpi --zonder-ai          # alleen ophalen + rekenen
 
-Schrijft het resultaat als JSON naar stdout. Exitcode 0 = ok of handwerk_nodig, 1 = fout.
+Omgevingsvariabelen: ADPAGE_MCP_URL (met token), ANTHROPIC_API_KEY, ROADMAP_PAD, OPSLAG,
+WEBSHOPS_PAD, RUNLOG_PAD. Exitcode 0 = ok of handwerk_nodig, 1 = fout.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import shutil
 import sys
+import traceback
 from pathlib import Path
 
-from .agent import MODEL, voer_uit
-from .roadmap import Roadmap, RoadmapFout
+from .agent import voer_uit, vorige_maand
+from .opslag import BestandOpslag, kies_opslag
+
+HIER = Path(__file__).resolve().parent.parent
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="rv01_roadmap_kpi", description="RV-01 stap 4: zet KPI's in roadmap.")
-    p.add_argument("--rapport", help="Pad naar maandrapport (JSON). Zonder dit: lees van stdin.")
-    p.add_argument("--roadmap", required=True, help="Pad naar roadmap (JSON).")
-    p.add_argument("--uitvoer", help="Schrijf de bijgewerkte roadmap hierheen i.p.v. over --roadmap.")
-    p.add_argument("--droog", action="store_true", help="Niets opslaan, alleen resultaat tonen.")
-    p.add_argument("--zonder-ai", action="store_true", help="Alleen alias-koppeling, geen Claude-aanroep.")
-    p.add_argument("--runlog", default="data/runs.jsonl", help="Logbestand voor doorlooptijdmeting.")
-    p.add_argument("--model", default=MODEL)
+    p = argparse.ArgumentParser(prog="rv01_roadmap_kpi", description="RV-01 stap 4: roadmap met KPI's per kwartaal.")
+    p.add_argument("--maand", help="JJJJ-MM. Standaard: vorige maand.")
+    p.add_argument("--droog", action="store_true", help="Niets opslaan, alleen het resultaat tonen.")
+    p.add_argument("--zonder-ai", action="store_true", help="Handeling 3 (Claude) overslaan.")
     args = p.parse_args(argv)
 
-    try:
-        rapport = json.loads(Path(args.rapport).read_text("utf-8") if args.rapport else sys.stdin.read())
-        # n8n stuurt items soms als lijst of als {"json": {...}}
-        if isinstance(rapport, list) and len(rapport) == 1:
-            rapport = rapport[0]
-        if isinstance(rapport, dict) and "json" in rapport and "maand" not in rapport:
-            rapport = rapport["json"]
-        roadmap = Roadmap.laad(args.roadmap)
-        resultaat = voer_uit(roadmap, rapport, gebruik_ai=not args.zonder_ai, model=args.model)
-        if not args.droog:
-            resultaat["roadmap_pad"] = str(roadmap.bewaar(args.uitvoer))
-    except (RoadmapFout, json.JSONDecodeError, OSError) as e:
-        resultaat = {"status": "fout", "fout": str(e)}
+    maand = args.maand or vorige_maand()
+    runlog = Path(os.environ.get("RUNLOG_PAD", "data/runs.jsonl"))
+    webshops_pad = Path(os.environ.get("WEBSHOPS_PAD", HIER / "config" / "webshops.json"))
 
-    if args.runlog and not args.droog:
-        log = Path(args.runlog)
-        log.parent.mkdir(parents=True, exist_ok=True)
-        with log.open("a", encoding="utf-8") as f:
-            velden = ("status", "maand", "kwartaal", "gestart", "klaar", "doorlooptijd_s", "ai_gebruikt", "tokens", "fout")
-            f.write(json.dumps({k: resultaat.get(k) for k in velden} | {
-                "aantal_wijzigingen": len(resultaat.get("wijzigingen", [])),
-                "aantal_handwerk": sum(len(resultaat.get(k, [])) for k in ("afwijkingen", "niet_gemapt", "vragen_voor_jaap")),
-            }, ensure_ascii=False) + "\n")
+    try:
+        webshops = json.loads(webshops_pad.read_text("utf-8"))["webshops"]
+        opslag = kies_opslag()
+        # Eerste run op een leeg Railway-volume: begin met de voorbeeldroadmap (doelen leeg/placeholder).
+        if isinstance(opslag, BestandOpslag) and not opslag.pad.exists():
+            opslag.pad.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(HIER / "data" / "roadmap.voorbeeld.json", opslag.pad)
+
+        from .bronnen import haal_op
+
+        duider = None
+        if not args.zonder_ai:
+            from .duiding import duid as duider
+
+        resultaat = voer_uit(opslag, webshops, maand, haal=haal_op, duider=duider, bewaar=not args.droog)
+    except Exception as e:  # noqa: BLE001 - de cronjob moet altijd een leesbaar resultaat achterlaten
+        resultaat = {"status": "fout", "maand": maand, "fout": f"{type(e).__name__}: {e}",
+                     "trace": traceback.format_exc(limit=5)}
+
+    if not args.droog:
+        runlog.parent.mkdir(parents=True, exist_ok=True)
+        velden = ("status", "maand", "kwartaal", "gestart", "klaar", "doorlooptijd_s",
+                  "doorlooptijd_per_handeling_s", "aantal_waarden", "ai_gebruikt", "tokens", "fout")
+        regel = {k: resultaat.get(k) for k in velden}
+        regel["aantal_handwerk"] = sum(
+            len(resultaat.get(k) or []) for k in ("bronopmerkingen", "kpis_zonder_doel", "vragen_voor_jaap")
+        )
+        with runlog.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(regel, ensure_ascii=False) + "\n")
 
     json.dump(resultaat, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")

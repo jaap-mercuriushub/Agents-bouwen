@@ -3,128 +3,100 @@
 ## RV-01 · Revenue Performance · stap 4: Roadmap met KPI's per kwartaal (Jaap)
 
 **RICE:** R 4 · I 3 · C 80% · E 2 = 4,8 → prio 40 (middel)
-**Handeling die we automatiseren:** zet KPI's in de roadmap.
 
-```
-Cijfers Ecubate en bureaus → B2B-KPI's en terugverdientijd → Maandrapport per funnelfase → [Roadmap met KPI's per kwartaal]
-          (Guus)                        (Stefan)                        (Steyn)                    ← deze agent
-```
+Deze agent staat op zichzelf: hij wacht niet op het maandrapport van stap 3, maar haalt de
+cijfers per funnelfase zelf op uit de bronnen. Geen n8n: Railway start hem elke maand als cronjob.
 
-### Wat de agent doet
+### Handelingen: Railway of Claude
 
-1. n8n stuurt het **maandrapport per funnelfase** (output van stap 3) naar de agent.
-2. Claude leest het rapport en de roadmap en **koppelt elke KPI uit het rapport aan een roadmap-KPI**
-   (ook als de naam anders is, bijv. `Revenue` → `omzet`, `ATC ratio` → `add_to_cart_ratio`).
-3. Per koppeling zet de agent de maandwaarde in de roadmap. **De code rekent**: kwartaalstand,
-   realisatie t.o.v. (pro-rata) doel en status 🟢 op koers / 🟠 aandacht / 🔴 achter. Het model rekent niet zelf.
-4. Bij KPI's die 'achter' of 'aandacht' scoren schrijft de agent een korte notitie in het kwartaal.
-5. De agent rondt af met een samenvatting, afwijkingen, niet-gekoppelde KPI's en vragen voor Jaap.
-6. n8n post de samenvatting + roadmaptabel in het Teams-kanaal en mailt Jaap **alleen als er handwerk is** (de rode stap).
+| # | Handeling | Waar | Waarom | Code |
+|---|---|---|---|---|
+| 1 | Haal maandcijfers per funnelfase op per webshop | **Railway** | Vaste API-aanroepen die elke maand hetzelfde moeten gaan | `bronnen.py` |
+| 2 | Bereken kwartaalstand, realisatie en status | **Railway** | Rekenwerk hoort in code, niet in een taalmodel | `roadmap.py` |
+| 3 | Duid de stand: samenvatting, toelichting per KPI, vragen voor Jaap | **Claude** | Taal en oordeel | `duiding.py` |
+| 4 | Zet de KPI's in de roadmap (straks Kwik) | **Railway** | Vaste schrijfactie | `opslag.py` |
 
-### Wat de agent níet doet
+De volgorde en de meting per handeling staan in `agent.py`.
 
-- Geen doelen, KPI-definities of initiatieven wijzigen: dat besluit Jaap.
-- Geen bestaande maandwaarde overschrijven: een conflict wordt een afwijking voor Jaap.
-- Niets schrijven in Magento, Elovate, Ahrefs, Google Ads of GA4. De enige schrijfactie is `data/roadmap.json`.
+### Bronnen en KPI's (handeling 1)
 
-### Bestanden
+Alles komt via de AdPage MCP-server (`https://mcp.adpage.io/mcp?token=…`), alleen lezen, per
+AdPage-container uit `config/webshops.json` (Gloeilampgoedkoop, Evolar, Meerdanlicht, Isenvi).
 
-| Pad | Wat |
-|---|---|
-| `rv01_roadmap_kpi/roadmap.py` | Roadmapmodel en alle berekeningen (deterministisch, getest) |
-| `rv01_roadmap_kpi/agent.py` | De agent: tools + Claude-lus (Claude Opus 5.5, adaptive thinking) |
-| `rv01_roadmap_kpi/prompts.py` | Instructies voor de agent |
-| `rv01_roadmap_kpi/__main__.py` | CLI die n8n aanroept; schrijft JSON naar stdout en een regel in `data/runs.jsonl` |
-| `n8n/rv01-roadmap-kpi.json` | n8n-workflow om te importeren (webhook → agent → Teams / mail) |
-| `data/roadmap.voorbeeld.json` | Voorbeeldroadmap met KPI-definities per funnelfase (doelen zijn placeholders) |
-| `data/maandrapport.voorbeeld.json` | Voorbeeld van het verwachte maandrapport uit stap 3 |
+| Funnelfase | KPI | Bron in AdPage | Maand → kwartaal |
+|---|---|---|---|
+| awareness | Sessies | `get_funnel` (unieke sessies, page view) | som |
+| awareness | Organische klikken | `query_search_console` | som |
+| consideratie | Sessies met productweergave (%) | `get_funnel` view_item ÷ page view | gemiddelde |
+| consideratie | Sessies met add-to-cart (%) | `get_funnel` add_to_cart ÷ page view | gemiddelde |
+| conversie | Conversieratio (%) | `get_funnel` purchase ÷ page view | gemiddelde |
+| conversie | Transacties, Omzet (EUR) | `get_revenue` (ECB-koers per orderdatum) | som |
+| conversie | Gemiddelde orderwaarde | omzet ÷ transacties | gemiddelde |
+| conversie | Google Ads-kosten | `query_google_ads`, alle accounts van de container | som (lager is beter) |
+| conversie | ROAS Google Ads | conversiewaarde ÷ kosten | gemiddelde |
 
-### Formaat maandrapport (afspraak met stap 3, Steyn)
+Wat een bron niet levert, wordt een **bronopmerking**; de agent verzint nooit een waarde. Bekend
+op 4 december 2026:
 
-```json
-{
-  "maand": "2026-11",
-  "funnelfases": {
-    "awareness":    {"kpis": {"Sessions": 171200}},
-    "consideratie": {"kpis": {"ATC ratio": 8.9}},
-    "conversie":    {"kpis": {"Revenue": 512400, "Conversion rate": 2.55}},
-    "retentie":     {"kpis": {"Repeat purchase rate": 31.2}}
-  }
-}
-```
+- **Search Console is voor Gloeilampgoedkoop niet gekoppeld in AdPage.** Organische klikken blijven
+  dan leeg tot je hem koppelt (AdPage → Integrations).
+- **Google Ads van Gloeilampgoedkoop:** het account Billigalampor.sek geeft een 403 (niet actief);
+  de andere 9 accounts komen wel binnen. Dat staat elke maand als opmerking in het resultaat.
+- **Retentie** (herhaalaankopen) zit er nog niet in: dat vraagt Magento-klantdata per order. Ahrefs en
+  Elovate zijn voor deze KPI's niet nodig.
 
-KPI-namen mogen vrij zijn; de agent koppelt ze. Zet vaste namen in `aliassen` van de KPI-definitie
-om de koppeling zekerder te maken.
+### Rekenen (handeling 2)
 
-### KPI-definities in de roadmap
+`som`-KPI's worden vergeleken met het doel naar rato van het aantal maanden dat binnen is (na 2 van 3
+maanden telt 2/3 van het kwartaaldoel). Status: ≥100% 🟢 op koers, ≥90% 🟠 aandacht, anders 🔴 achter
+(`Drempels` in `roadmap.py`). Een maand die opnieuw draait wordt overschreven met de nieuwe bronwaarde
+en die wijziging komt in `wijzigingen`.
 
-Elke KPI heeft een `aggregatie` die bepaalt hoe de kwartaalstand uit de maanden volgt:
+### Claude (handeling 3)
 
-- `som` (omzet, sessies): opgeteld; vergeleken met het doel naar rato van het aantal binnengekomen maanden.
-- `gemiddelde` (conversieratio, ROAS, CPA): gemiddelde van de maanden.
-- `laatste` (herhaalaankoop-%): de meest recente maand.
+Eén aanroep naar Claude Opus 5.5 met de berekende kwartaalstand. Het antwoord heeft een vast
+schema (samenvatting, toelichting per KPI, vragen voor Jaap). Claude rekent niets en verandert geen
+doelen. Weigert het veiligheidsfilter onterecht, dan maakt de API het af op een ander model
+(`fallbacks: "default"`).
 
-`richting` is `hoger_is_beter` of `lager_is_beter` (bijv. CPA). Drempels voor de status staan in
-`Drempels` in `roadmap.py` (≥100% op koers, ≥90% aandacht).
+### Roadmap (handeling 4) en Kwik
 
-### Installatie op de AI-server
+Nu: `roadmap.json` en `roadmap-<kwartaal>.md` op het Railway-volume. Doelen vul je per kwartaal per
+KPI in `roadmap.json` in (`"doel": null` = nog geen doel; die komen in `kpis_zonder_doel`).
 
-```bash
-cd /opt/agents-bouwen && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-```
+Kwik: `KwikOpslag` in `opslag.py` is de plek. Nodig om hem te bouwen: de Kwik-API (endpoint en
+token) en hoe een kwartaal en een KPI in Kwik moeten heten (bord, lijst, kaart, veld). Daarna
+`OPSLAG=kwik`.
 
-```bash
-cp data/roadmap.voorbeeld.json data/roadmap.json   # daarna de echte doelen invullen
-```
+### Op Railway zetten
 
-Zet de API-sleutel voor de n8n-gebruiker (bijv. in de systemd-unit of `.env` van n8n):
+1. Nieuw project → *Deploy from GitHub repo* → deze repo. `railway.json` zet de startopdracht en het
+   schema: **de 4e van elke maand om 05:00 UTC** (Search Console loopt 2–3 dagen achter).
+2. Voeg een **volume** toe op `/data`, zodat de roadmap en de runlog bewaard blijven.
+3. Zet de variabelen uit `.env.voorbeeld` (AdPage-URL met token: data.adpage.io → Integrations →
+   Account integrations → Claude (MCP); de Anthropic API-sleutel uit de Claude Console).
+4. Test met een handmatige run (*Run now* bij de cron, of lokaal hieronder).
 
-```bash
-export ANTHROPIC_API_KEY=...
-```
-
-Testen zonder Claude (alleen koppeling op aliassen) en zonder iets op te slaan:
+Lokaal testen:
 
 ```bash
-.venv/bin/python -m rv01_roadmap_kpi --roadmap data/roadmap.json --rapport data/maandrapport.voorbeeld.json --zonder-ai --droog
+pip install -r requirements-dev.txt
 ```
-
-Echte run, nog zonder opslaan:
 
 ```bash
-.venv/bin/python -m rv01_roadmap_kpi --roadmap data/roadmap.json --rapport data/maandrapport.voorbeeld.json --droog
+python -m pytest -q
 ```
-
-Tests:
 
 ```bash
-.venv/bin/python -m pytest -q
+ADPAGE_MCP_URL='https://mcp.adpage.io/mcp?token=…' python -m rv01_roadmap_kpi --maand 2026-11 --zonder-ai --droog
 ```
 
-### n8n
-
-1. Importeer `n8n/rv01-roadmap-kpi.json`.
-2. Koppel de M365-credentials aan de Teams- en Outlook-node, kies team + kanaal en vul het mailadres van Jaap in.
-3. Laat de workflow van stap 3 (maandrapport) na afloop een POST doen naar de webhook `rv01-roadmap-kpi`
-   met het maandrapport als body.
-4. De Execute Command-node staat in nieuwere n8n-versies standaard uit; zet hem aan
-   (haal `n8n-nodes-base.executeCommand` uit `NODES_EXCLUDE`) of vervang hem door een HTTP-aanroep naar een
-   kleine service die `python -m rv01_roadmap_kpi` draait.
+Daarna zonder `--zonder-ai` (met `ANTHROPIC_API_KEY`) voor de run met Claude, en zonder `--droog` om op te slaan.
 
 ### "Klaar als" – zo meten we het
 
-- **Groene handelingen lopen volgens eigen criteria:** status `ok` in de output en in `data/runs.jsonl`.
-- **Handwerk alleen bij de rode stappen:** n8n mailt Jaap alleen bij `handwerk_nodig` of `fout`;
-  `aantal_handwerk` in de runlog laat zien hoe vaak dat gebeurt.
-- **Doorlooptijd vóór en na:** elke run logt `gestart`, `klaar` en `doorlooptijd_s` in `data/runs.jsonl`.
-  Noteer de handmatige doorlooptijd van deze stap één keer als nulmeting om mee te vergelijken.
-
-### Ontwerpkeuzes
-
-- **Zelf gehost via de Claude API** (tool-runner in de Python-SDK), omdat de rest van RV-01 al via n8n op
-  de AI-server draait. Alternatief is Claude Managed Agents (Anthropic host de lus en de sandbox; beta,
-  sessietijd wordt bovenop tokens gefactureerd); voor deze korte maandelijkse taak is dat niet nodig.
-- **Fallback bij weigering:** de aanroep gebruikt `fallbacks: "default"`; weigert het veiligheidsfilter
-  onterecht, dan maakt de API de taak af op een ander model.
-- **Opslag:** de roadmap is een JSON-bestand (atomair weggeschreven). Moet hij later in Supabase of
-  SharePoint, dan hoeft alleen `Roadmap.laad`/`bewaar` te veranderen.
+- **Groene handelingen lopen volgens eigen criteria:** status `ok` in `/data/runs.jsonl`.
+- **Handwerk alleen bij de rode stappen:** `handwerk_nodig` als er bronopmerkingen, KPI's zonder doel
+  of vragen voor Jaap zijn; `aantal_handwerk` telt ze.
+- **Doorlooptijd vóór en na:** elke run logt `doorlooptijd_s` en de tijd per handeling. Noteer één
+  keer hoe lang deze stap met de hand duurt als nulmeting.

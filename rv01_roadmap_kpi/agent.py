@@ -1,213 +1,127 @@
-"""RV-01 stap 4 – agent die het maandrapport per funnelfase in de kwartaalroadmap zet.
+"""RV-01 · stap 4 · Roadmap met KPI's per kwartaal (eigenaar Jaap).
 
-Draait op de AI-server en wordt aangeroepen door n8n (zie n8n/rv01-roadmap-kpi.json).
-Claude leest alleen; de enige schrijfactie is de roadmap zelf, via de tools hieronder,
-en alle berekeningen gebeuren deterministisch in roadmap.py.
+De agent voert vier handelingen uit. Per handeling is gekozen wat het beste past:
+
+| # | Handeling                                   | Waar     | Waarom                                         |
+|---|---------------------------------------------|----------|------------------------------------------------|
+| 1 | Haal maandcijfers per funnelfase op         | Railway  | Vaste API-aanroepen, moet elke maand gelijk zijn |
+| 2 | Bereken kwartaalstand, realisatie en status | Railway  | Rekenwerk: code, nooit het model                |
+| 3 | Duid de stand en schrijf toelichting/vragen | Claude   | Taal en oordeel                                  |
+| 4 | Zet de KPI's in de roadmap (straks Kwik)    | Railway  | Vaste schrijfactie                              |
+
+Railway start dit maandelijks als cronjob (railway.json). Niets wordt geschreven in Magento,
+AdPage, Google Ads of andere bronnen; de enige schrijfactie is de roadmap.
 """
 
 from __future__ import annotations
 
-import json
 import time
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any
+from datetime import date, datetime, timezone
+from typing import Any, Callable
 
-import anthropic
-from anthropic import beta_tool
+from .bronnen import KPI_SJABLONEN, Maandcijfers
+from .opslag import Opslag
+from .roadmap import RoadmapFout, kwartaal_van_maand, maanden_van_kwartaal
 
-from .prompts import SYSTEM_PROMPT
-from .roadmap import Roadmap, RoadmapFout, kwartaal_van_maand, valideer_maandrapport
-
-MODEL = "claude-opus-5-5"
+Haler = Callable[[list[dict[str, Any]], str], Maandcijfers]
+Duider = Callable[..., tuple[Any, dict[str, int]]]
 
 
-@dataclass
-class Afronding:
-    samenvatting: str = ""
-    afwijkingen: list[str] = field(default_factory=list)
-    niet_gemapt: list[str] = field(default_factory=list)
-    vragen_voor_jaap: list[str] = field(default_factory=list)
-    aangeroepen: bool = False
+def vorige_maand(vandaag: date | None = None) -> str:
+    vandaag = vandaag or date.today()
+    jaar, mnd = (vandaag.year, vandaag.month - 1) if vandaag.month > 1 else (vandaag.year - 1, 12)
+    return f"{jaar}-{mnd:02d}"
 
 
-def _json(obj: Any) -> str:
-    return json.dumps(obj, ensure_ascii=False, default=str)
-
-
-def maak_tools(roadmap: Roadmap, rapport: dict[str, Any], afronding: Afronding) -> list:
-    """Tools als closures rond deze run: de agent ziet alleen dit rapport en deze roadmap."""
-
-    @beta_tool
-    def lees_maandrapport() -> str:
-        """Lees het maandrapport per funnelfase (output van stap 3) dat in deze run verwerkt wordt."""
-        return _json(rapport)
-
-    @beta_tool
-    def lees_roadmap(kwartaal: str | None = None) -> str:
-        """Lees de KPI-definities en de kwartaalroadmap.
-
-        Args:
-            kwartaal: Kwartaal als JJJJ-QN (bijv. 2026-Q4). Leeg laten voor alle kwartalen.
-        """
-        try:
-            return _json(roadmap.overzicht(kwartaal))
-        except RoadmapFout as e:
-            return _json({"fout": str(e)})
-
-    @beta_tool
-    def zet_kpi_in_roadmap(kpi_id: str, maand: str, waarde: float, bron_kpi: str) -> str:
-        """Zet één maandwaarde uit het maandrapport bij een roadmap-KPI en herbereken de kwartaalstand.
-
-        Geeft de herberekende kwartaalstand, realisatie en status terug. Weigert als er voor die maand
-        al een andere waarde staat; meld dat dan als afwijking.
-
-        Args:
-            kpi_id: Id van de roadmap-KPI uit kpi_definities.
-            maand: Maand als JJJJ-MM, gelijk aan de maand van het rapport.
-            waarde: De waarde in de eenheid van de KPI-definitie.
-            bron_kpi: Funnelfase en KPI-naam zoals in het maandrapport, bijv. "conversie/conversieratio".
-        """
-        if maand != rapport["maand"]:
-            return _json({"fout": f"Deze run verwerkt alleen maand {rapport['maand']}."})
-        try:
-            return _json(roadmap.zet_maandwaarde(kpi_id, maand, waarde, bron=f"maandrapport:{bron_kpi}"))
-        except (RoadmapFout, KeyError) as e:
-            return _json({"fout": str(e)})
-
-    @beta_tool
-    def voeg_notitie_toe(kwartaal: str, tekst: str, kpi_id: str | None = None) -> str:
-        """Voeg een korte notitie toe aan het kwartaal in de roadmap (bijv. waarom een KPI achterloopt).
-
-        Args:
-            kwartaal: Kwartaal als JJJJ-QN.
-            tekst: De notitie, één of twee zinnen.
-            kpi_id: Optioneel: de KPI waar de notitie over gaat.
-        """
-        try:
-            return _json(roadmap.voeg_notitie_toe(kwartaal, tekst, kpi_id))
-        except RoadmapFout as e:
-            return _json({"fout": str(e)})
-
-    @beta_tool
-    def rond_af(
-        samenvatting: str,
-        afwijkingen: list[str],
-        niet_gemapt: list[str],
-        vragen_voor_jaap: list[str],
-    ) -> str:
-        """Rond de run af. Roep dit precies één keer aan, als laatste stap.
-
-        Args:
-            samenvatting: 3-6 zinnen voor Teams: stand van het kwartaal, wat op koers ligt en wat niet.
-            afwijkingen: Conflicterende of ontbrekende waarden, eenheidstwijfels. Leeg als er geen zijn.
-            niet_gemapt: KPI's uit het rapport zonder passende roadmap-KPI, met waarde. Leeg als er geen zijn.
-            vragen_voor_jaap: Beslissingen die een mens moet nemen. Leeg als er geen zijn.
-        """
-        afronding.samenvatting = samenvatting
-        afronding.afwijkingen = list(afwijkingen)
-        afronding.niet_gemapt = list(niet_gemapt)
-        afronding.vragen_voor_jaap = list(vragen_voor_jaap)
-        afronding.aangeroepen = True
-        return "Afgerond. Stop nu; er is geen verdere actie nodig."
-
-    return [lees_maandrapport, lees_roadmap, zet_kpi_in_roadmap, voeg_notitie_toe, rond_af]
-
-
-def koppel_op_alias(roadmap: Roadmap, rapport: dict[str, Any], afronding: Afronding) -> None:
-    """Modus zonder AI: koppel alleen exacte id's/aliassen. Handig om de n8n-keten te testen."""
-    index: dict[str, str] = {}
-    for d in roadmap.data["kpi_definities"]:
-        for sleutel in [d["id"], d["naam"], *d.get("aliassen", [])]:
-            index[sleutel.strip().lower()] = d["id"]
-    gezien = set()
-    for fase, inhoud in rapport["funnelfases"].items():
-        for naam, waarde in inhoud["kpis"].items():
-            kpi_id = index.get(naam.strip().lower()) or index.get(f"{fase}/{naam}".lower())
-            if kpi_id is None or not isinstance(waarde, (int, float)):
-                afronding.niet_gemapt.append(f"{fase}/{naam} = {waarde}")
-                continue
-            try:
-                roadmap.zet_maandwaarde(kpi_id, rapport["maand"], waarde, bron=f"maandrapport:{fase}/{naam}")
-                gezien.add(kpi_id)
-            except RoadmapFout as e:
-                afronding.afwijkingen.append(str(e))
-    kwartaal = kwartaal_van_maand(rapport["maand"])
-    for kpi_id in roadmap.kwartaal(kwartaal, maak_aan=True)["kpis"]:
-        if kpi_id not in gezien:
-            afronding.afwijkingen.append(f"{kpi_id} ontbreekt in het maandrapport van {rapport['maand']}.")
-    afronding.samenvatting = f"Alias-koppeling zonder AI uitgevoerd voor {rapport['maand']}."
-    afronding.aangeroepen = True
+def definities_voor(webshops: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    uit = []
+    for shop in webshops:
+        if not shop.get("actief", True):
+            continue
+        for s in KPI_SJABLONEN:
+            d = {k: v for k, v in s.items() if k != "kpi"}
+            d.update(id=f"{shop['id']}.{s['kpi']}", naam=f"{s['naam']}", webshop=shop["naam"])
+            uit.append(d)
+    return uit
 
 
 def voer_uit(
-    roadmap: Roadmap,
-    rapport: dict[str, Any],
-    *,
-    gebruik_ai: bool = True,
-    client: anthropic.Anthropic | None = None,
-    model: str = MODEL,
+    opslag: Opslag,
+    webshops: list[dict[str, Any]],
+    maand: str,
+    haal: Haler,
+    duider: Duider | None,
+    bewaar: bool = True,
 ) -> dict[str, Any]:
-    """Verwerk één maandrapport. Geeft een JSON-serialiseerbaar resultaat voor n8n terug."""
     gestart = datetime.now(timezone.utc)
     t0 = time.monotonic()
-    maand = valideer_maandrapport(rapport)
     kwartaal = kwartaal_van_maand(maand)
-    afronding = Afronding()
-    stop_reason = None
-    gebruik = {"input_tokens": 0, "output_tokens": 0}
+    stappen: dict[str, float] = {}
 
-    if gebruik_ai:
-        client = client or anthropic.Anthropic()
-        runner = client.beta.messages.tool_runner(
-            model=model,
-            max_tokens=16000,
-            system=SYSTEM_PROMPT,
-            thinking={"type": "adaptive"},
-            output_config={"effort": "medium"},
-            # Bij een (onterechte) weigering door het veiligheidsfilter neemt de API een ander model.
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            tools=maak_tools(roadmap, rapport, afronding),
-            max_iterations=40,
-            messages=[
-                {
-                    "role": "user",
-                    "content": (
-                        f"Verwerk het maandrapport van {maand} in de roadmap van {kwartaal}. "
-                        "Begin met lees_maandrapport en lees_roadmap."
-                    ),
-                }
-            ],
-        )
-        for bericht in runner:
-            stop_reason = bericht.stop_reason
-            gebruik["input_tokens"] += bericht.usage.input_tokens
-            gebruik["output_tokens"] += bericht.usage.output_tokens
-    else:
-        koppel_op_alias(roadmap, rapport, afronding)
+    roadmap = opslag.laad()
+    actieve_defs = definities_voor(webshops)
+    actieve_ids = {d["id"] for d in actieve_defs}
+    nieuwe_kpis = [d["id"] for d in actieve_defs if roadmap.zorg_voor_definitie(d)]
 
-    if not afronding.aangeroepen:
-        afronding.afwijkingen.append(
-            f"Agent stopte zonder af te ronden (stop_reason={stop_reason}). Controleer de roadmap handmatig."
-        )
+    # 1 · Railway: cijfers ophalen
+    t = time.monotonic()
+    cijfers = haal(webshops, maand)
+    stappen["1_ophalen_s"] = round(time.monotonic() - t, 1)
 
-    handwerk = bool(afronding.afwijkingen or afronding.niet_gemapt or afronding.vragen_voor_jaap)
+    # 2 · Railway: in de roadmap zetten en doorrekenen
+    t = time.monotonic()
+    opmerkingen = list(cijfers.opmerkingen)
+    for kpi_id, waarde in sorted(cijfers.waarden.items()):
+        try:
+            roadmap.zet_maandwaarde(kpi_id, maand, waarde, bron="adpage", overschrijf=True)
+        except RoadmapFout as e:
+            opmerkingen.append(str(e))
+    kw = roadmap.kwartaal(kwartaal, maak_aan=True)
+    for kpi_id in sorted(actieve_ids):
+        kw["kpis"].setdefault(kpi_id, {"doel": None, "maanden": {}})
+    roadmap.herbereken_kwartaal(kwartaal)
+    zonder_doel = sorted(k for k, e in kw["kpis"].items() if k in actieve_ids and e.get("doel") is None)
+    stappen["2_rekenen_s"] = round(time.monotonic() - t, 1)
+
+    # 3 · Claude: duiden
+    duiding: dict[str, Any] = {"samenvatting": "", "toelichtingen": [], "vragen_voor_jaap": []}
+    tokens = None
+    t = time.monotonic()
+    if duider is not None:
+        resultaat, tokens = duider(kwartaal, maand, roadmap.overzicht(kwartaal), opmerkingen)
+        duiding = resultaat.model_dump()
+        roadmap.wis_agentnotities(kwartaal, maand)
+        for tl in resultaat.toelichtingen:
+            try:
+                roadmap.voeg_notitie_toe(kwartaal, tl.tekst, tl.kpi_id, maand=maand)
+            except RoadmapFout:
+                roadmap.voeg_notitie_toe(kwartaal, f"{tl.kpi_id}: {tl.tekst}", None, maand=maand)
+    stappen["3_duiden_s"] = round(time.monotonic() - t, 1)
+
+    # 4 · Railway: opslaan (straks Kwik)
+    t = time.monotonic()
+    locatie = opslag.bewaar(roadmap, kwartaal) if bewaar else None
+    stappen["4_opslaan_s"] = round(time.monotonic() - t, 1)
+
+    handwerk = bool(opmerkingen or zonder_doel or duiding["vragen_voor_jaap"])
     return {
-        "status": "fout" if not afronding.aangeroepen else ("handwerk_nodig" if handwerk else "ok"),
+        "status": "handwerk_nodig" if handwerk else "ok",
         "maand": maand,
         "kwartaal": kwartaal,
-        "samenvatting": afronding.samenvatting,
-        "afwijkingen": afronding.afwijkingen,
-        "niet_gemapt": afronding.niet_gemapt,
-        "vragen_voor_jaap": afronding.vragen_voor_jaap,
+        "maanden_in_kwartaal": maanden_van_kwartaal(kwartaal),
+        "aantal_waarden": len(cijfers.waarden),
+        "bronopmerkingen": opmerkingen,
+        "kpis_zonder_doel": zonder_doel,
+        "nieuwe_kpi_definities": nieuwe_kpis,
+        **duiding,
         "wijzigingen": roadmap.wijzigingen,
-        "roadmap_markdown": roadmap.als_markdown(kwartaal) if kwartaal in roadmap.data["kwartalen"] else "",
-        "ai_gebruikt": gebruik_ai,
-        "model": model if gebruik_ai else None,
-        "tokens": gebruik if gebruik_ai else None,
-        # Voor "Doorlooptijd van de lijn gemeten vóór en na":
+        "roadmap_markdown": roadmap.als_markdown(kwartaal),
+        "roadmap_locatie": locatie,
+        "ai_gebruikt": duider is not None,
+        "tokens": tokens,
+        # "Doorlooptijd van de lijn gemeten vóór en na":
         "gestart": gestart.isoformat(timespec="seconds"),
         "klaar": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "doorlooptijd_s": round(time.monotonic() - t0, 1),
+        "doorlooptijd_per_handeling_s": stappen,
     }

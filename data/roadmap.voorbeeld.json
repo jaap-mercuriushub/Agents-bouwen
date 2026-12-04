@@ -1,31 +1,532 @@
 {
-  "_toelichting": "Voorbeeldroadmap. Doelen zijn placeholders: vervang ze door de echte kwartaaldoelen.",
+  "_toelichting": "Startroadmap. Vul per kwartaal per KPI het 'doel' in (null = nog geen doel). De agent vult de maandwaarden, kwartaalstand en status zelf.",
   "kpi_definities": [
-    {"id": "sessies", "naam": "Sessies", "funnelfase": "awareness", "eenheid": "", "aggregatie": "som", "richting": "hoger_is_beter", "aliassen": ["sessions", "bezoeken"]},
-    {"id": "organische_klikken", "naam": "Organische klikken", "funnelfase": "awareness", "eenheid": "", "aggregatie": "som", "richting": "hoger_is_beter", "aliassen": ["organic clicks", "seo klikken"]},
-    {"id": "add_to_cart_ratio", "naam": "Add-to-cart-ratio", "funnelfase": "consideratie", "eenheid": "%", "aggregatie": "gemiddelde", "richting": "hoger_is_beter", "aliassen": ["atc ratio", "winkelwagenratio"]},
-    {"id": "conversieratio", "naam": "Conversieratio", "funnelfase": "conversie", "eenheid": "%", "aggregatie": "gemiddelde", "richting": "hoger_is_beter", "aliassen": ["conversion rate", "cr"]},
-    {"id": "omzet", "naam": "Omzet (excl. btw)", "funnelfase": "conversie", "eenheid": "EUR", "aggregatie": "som", "richting": "hoger_is_beter", "aliassen": ["revenue", "omzet excl btw"]},
-    {"id": "roas", "naam": "ROAS Google Ads", "funnelfase": "conversie", "eenheid": "x", "aggregatie": "gemiddelde", "richting": "hoger_is_beter", "aliassen": ["roas google"]},
-    {"id": "cpa", "naam": "Kosten per acquisitie", "funnelfase": "conversie", "eenheid": "EUR", "aggregatie": "gemiddelde", "richting": "lager_is_beter", "aliassen": ["cost per acquisition"]},
-    {"id": "herhaalaankoop_pct", "naam": "Herhaalaankopen", "funnelfase": "retentie", "eenheid": "%", "aggregatie": "laatste", "richting": "hoger_is_beter", "aliassen": ["repeat purchase rate"]}
+    {
+      "naam": "Sessies",
+      "funnelfase": "awareness",
+      "eenheid": "",
+      "aggregatie": "som",
+      "richting": "hoger_is_beter",
+      "id": "gloeilampgoedkoop.sessies",
+      "webshop": "Gloeilampgoedkoop"
+    },
+    {
+      "naam": "Organische klikken (Search Console)",
+      "funnelfase": "awareness",
+      "eenheid": "",
+      "aggregatie": "som",
+      "richting": "hoger_is_beter",
+      "id": "gloeilampgoedkoop.organische_klikken",
+      "webshop": "Gloeilampgoedkoop"
+    },
+    {
+      "naam": "Sessies met productweergave",
+      "funnelfase": "consideratie",
+      "eenheid": "%",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "gloeilampgoedkoop.productweergave_ratio",
+      "webshop": "Gloeilampgoedkoop"
+    },
+    {
+      "naam": "Sessies met add-to-cart",
+      "funnelfase": "consideratie",
+      "eenheid": "%",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "gloeilampgoedkoop.add_to_cart_ratio",
+      "webshop": "Gloeilampgoedkoop"
+    },
+    {
+      "naam": "Conversieratio",
+      "funnelfase": "conversie",
+      "eenheid": "%",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "gloeilampgoedkoop.conversieratio",
+      "webshop": "Gloeilampgoedkoop"
+    },
+    {
+      "naam": "Transacties",
+      "funnelfase": "conversie",
+      "eenheid": "",
+      "aggregatie": "som",
+      "richting": "hoger_is_beter",
+      "id": "gloeilampgoedkoop.transacties",
+      "webshop": "Gloeilampgoedkoop"
+    },
+    {
+      "naam": "Omzet",
+      "funnelfase": "conversie",
+      "eenheid": "EUR",
+      "aggregatie": "som",
+      "richting": "hoger_is_beter",
+      "id": "gloeilampgoedkoop.omzet",
+      "webshop": "Gloeilampgoedkoop"
+    },
+    {
+      "naam": "Gemiddelde orderwaarde",
+      "funnelfase": "conversie",
+      "eenheid": "EUR",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "gloeilampgoedkoop.gem_orderwaarde",
+      "webshop": "Gloeilampgoedkoop"
+    },
+    {
+      "naam": "Google Ads-kosten",
+      "funnelfase": "conversie",
+      "eenheid": "EUR",
+      "aggregatie": "som",
+      "richting": "lager_is_beter",
+      "id": "gloeilampgoedkoop.ads_kosten",
+      "webshop": "Gloeilampgoedkoop"
+    },
+    {
+      "naam": "ROAS Google Ads",
+      "funnelfase": "conversie",
+      "eenheid": "x",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "gloeilampgoedkoop.roas",
+      "webshop": "Gloeilampgoedkoop"
+    },
+    {
+      "naam": "Sessies",
+      "funnelfase": "awareness",
+      "eenheid": "",
+      "aggregatie": "som",
+      "richting": "hoger_is_beter",
+      "id": "evolar.sessies",
+      "webshop": "Evolar"
+    },
+    {
+      "naam": "Organische klikken (Search Console)",
+      "funnelfase": "awareness",
+      "eenheid": "",
+      "aggregatie": "som",
+      "richting": "hoger_is_beter",
+      "id": "evolar.organische_klikken",
+      "webshop": "Evolar"
+    },
+    {
+      "naam": "Sessies met productweergave",
+      "funnelfase": "consideratie",
+      "eenheid": "%",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "evolar.productweergave_ratio",
+      "webshop": "Evolar"
+    },
+    {
+      "naam": "Sessies met add-to-cart",
+      "funnelfase": "consideratie",
+      "eenheid": "%",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "evolar.add_to_cart_ratio",
+      "webshop": "Evolar"
+    },
+    {
+      "naam": "Conversieratio",
+      "funnelfase": "conversie",
+      "eenheid": "%",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "evolar.conversieratio",
+      "webshop": "Evolar"
+    },
+    {
+      "naam": "Transacties",
+      "funnelfase": "conversie",
+      "eenheid": "",
+      "aggregatie": "som",
+      "richting": "hoger_is_beter",
+      "id": "evolar.transacties",
+      "webshop": "Evolar"
+    },
+    {
+      "naam": "Omzet",
+      "funnelfase": "conversie",
+      "eenheid": "EUR",
+      "aggregatie": "som",
+      "richting": "hoger_is_beter",
+      "id": "evolar.omzet",
+      "webshop": "Evolar"
+    },
+    {
+      "naam": "Gemiddelde orderwaarde",
+      "funnelfase": "conversie",
+      "eenheid": "EUR",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "evolar.gem_orderwaarde",
+      "webshop": "Evolar"
+    },
+    {
+      "naam": "Google Ads-kosten",
+      "funnelfase": "conversie",
+      "eenheid": "EUR",
+      "aggregatie": "som",
+      "richting": "lager_is_beter",
+      "id": "evolar.ads_kosten",
+      "webshop": "Evolar"
+    },
+    {
+      "naam": "ROAS Google Ads",
+      "funnelfase": "conversie",
+      "eenheid": "x",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "evolar.roas",
+      "webshop": "Evolar"
+    },
+    {
+      "naam": "Sessies",
+      "funnelfase": "awareness",
+      "eenheid": "",
+      "aggregatie": "som",
+      "richting": "hoger_is_beter",
+      "id": "meerdanlicht.sessies",
+      "webshop": "Meerdanlicht"
+    },
+    {
+      "naam": "Organische klikken (Search Console)",
+      "funnelfase": "awareness",
+      "eenheid": "",
+      "aggregatie": "som",
+      "richting": "hoger_is_beter",
+      "id": "meerdanlicht.organische_klikken",
+      "webshop": "Meerdanlicht"
+    },
+    {
+      "naam": "Sessies met productweergave",
+      "funnelfase": "consideratie",
+      "eenheid": "%",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "meerdanlicht.productweergave_ratio",
+      "webshop": "Meerdanlicht"
+    },
+    {
+      "naam": "Sessies met add-to-cart",
+      "funnelfase": "consideratie",
+      "eenheid": "%",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "meerdanlicht.add_to_cart_ratio",
+      "webshop": "Meerdanlicht"
+    },
+    {
+      "naam": "Conversieratio",
+      "funnelfase": "conversie",
+      "eenheid": "%",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "meerdanlicht.conversieratio",
+      "webshop": "Meerdanlicht"
+    },
+    {
+      "naam": "Transacties",
+      "funnelfase": "conversie",
+      "eenheid": "",
+      "aggregatie": "som",
+      "richting": "hoger_is_beter",
+      "id": "meerdanlicht.transacties",
+      "webshop": "Meerdanlicht"
+    },
+    {
+      "naam": "Omzet",
+      "funnelfase": "conversie",
+      "eenheid": "EUR",
+      "aggregatie": "som",
+      "richting": "hoger_is_beter",
+      "id": "meerdanlicht.omzet",
+      "webshop": "Meerdanlicht"
+    },
+    {
+      "naam": "Gemiddelde orderwaarde",
+      "funnelfase": "conversie",
+      "eenheid": "EUR",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "meerdanlicht.gem_orderwaarde",
+      "webshop": "Meerdanlicht"
+    },
+    {
+      "naam": "Google Ads-kosten",
+      "funnelfase": "conversie",
+      "eenheid": "EUR",
+      "aggregatie": "som",
+      "richting": "lager_is_beter",
+      "id": "meerdanlicht.ads_kosten",
+      "webshop": "Meerdanlicht"
+    },
+    {
+      "naam": "ROAS Google Ads",
+      "funnelfase": "conversie",
+      "eenheid": "x",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "meerdanlicht.roas",
+      "webshop": "Meerdanlicht"
+    },
+    {
+      "naam": "Sessies",
+      "funnelfase": "awareness",
+      "eenheid": "",
+      "aggregatie": "som",
+      "richting": "hoger_is_beter",
+      "id": "isenvi.sessies",
+      "webshop": "Isenvi"
+    },
+    {
+      "naam": "Organische klikken (Search Console)",
+      "funnelfase": "awareness",
+      "eenheid": "",
+      "aggregatie": "som",
+      "richting": "hoger_is_beter",
+      "id": "isenvi.organische_klikken",
+      "webshop": "Isenvi"
+    },
+    {
+      "naam": "Sessies met productweergave",
+      "funnelfase": "consideratie",
+      "eenheid": "%",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "isenvi.productweergave_ratio",
+      "webshop": "Isenvi"
+    },
+    {
+      "naam": "Sessies met add-to-cart",
+      "funnelfase": "consideratie",
+      "eenheid": "%",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "isenvi.add_to_cart_ratio",
+      "webshop": "Isenvi"
+    },
+    {
+      "naam": "Conversieratio",
+      "funnelfase": "conversie",
+      "eenheid": "%",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "isenvi.conversieratio",
+      "webshop": "Isenvi"
+    },
+    {
+      "naam": "Transacties",
+      "funnelfase": "conversie",
+      "eenheid": "",
+      "aggregatie": "som",
+      "richting": "hoger_is_beter",
+      "id": "isenvi.transacties",
+      "webshop": "Isenvi"
+    },
+    {
+      "naam": "Omzet",
+      "funnelfase": "conversie",
+      "eenheid": "EUR",
+      "aggregatie": "som",
+      "richting": "hoger_is_beter",
+      "id": "isenvi.omzet",
+      "webshop": "Isenvi"
+    },
+    {
+      "naam": "Gemiddelde orderwaarde",
+      "funnelfase": "conversie",
+      "eenheid": "EUR",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "isenvi.gem_orderwaarde",
+      "webshop": "Isenvi"
+    },
+    {
+      "naam": "Google Ads-kosten",
+      "funnelfase": "conversie",
+      "eenheid": "EUR",
+      "aggregatie": "som",
+      "richting": "lager_is_beter",
+      "id": "isenvi.ads_kosten",
+      "webshop": "Isenvi"
+    },
+    {
+      "naam": "ROAS Google Ads",
+      "funnelfase": "conversie",
+      "eenheid": "x",
+      "aggregatie": "gemiddelde",
+      "richting": "hoger_is_beter",
+      "id": "isenvi.roas",
+      "webshop": "Isenvi"
+    }
   ],
   "kwartalen": {
     "2026-Q4": {
       "kpis": {
-        "sessies": {"doel": 450000, "maanden": {"2026-10": 152300}},
-        "organische_klikken": {"doel": 180000, "maanden": {"2026-10": 55100}},
-        "add_to_cart_ratio": {"doel": 8.5, "maanden": {"2026-10": 8.1}},
-        "conversieratio": {"doel": 2.4, "maanden": {"2026-10": 2.31}},
-        "omzet": {"doel": 1350000, "maanden": {"2026-10": 418000}},
-        "roas": {"doel": 6.0, "maanden": {"2026-10": 6.4}},
-        "cpa": {"doel": 14.0, "maanden": {"2026-10": 13.2}},
-        "herhaalaankoop_pct": {"doel": 32, "maanden": {"2026-10": 30.5}}
+        "gloeilampgoedkoop.sessies": {
+          "doel": null,
+          "maanden": {}
+        },
+        "gloeilampgoedkoop.organische_klikken": {
+          "doel": null,
+          "maanden": {}
+        },
+        "gloeilampgoedkoop.productweergave_ratio": {
+          "doel": null,
+          "maanden": {}
+        },
+        "gloeilampgoedkoop.add_to_cart_ratio": {
+          "doel": null,
+          "maanden": {}
+        },
+        "gloeilampgoedkoop.conversieratio": {
+          "doel": null,
+          "maanden": {}
+        },
+        "gloeilampgoedkoop.transacties": {
+          "doel": null,
+          "maanden": {}
+        },
+        "gloeilampgoedkoop.omzet": {
+          "doel": null,
+          "maanden": {}
+        },
+        "gloeilampgoedkoop.gem_orderwaarde": {
+          "doel": null,
+          "maanden": {}
+        },
+        "gloeilampgoedkoop.ads_kosten": {
+          "doel": null,
+          "maanden": {}
+        },
+        "gloeilampgoedkoop.roas": {
+          "doel": null,
+          "maanden": {}
+        },
+        "evolar.sessies": {
+          "doel": null,
+          "maanden": {}
+        },
+        "evolar.organische_klikken": {
+          "doel": null,
+          "maanden": {}
+        },
+        "evolar.productweergave_ratio": {
+          "doel": null,
+          "maanden": {}
+        },
+        "evolar.add_to_cart_ratio": {
+          "doel": null,
+          "maanden": {}
+        },
+        "evolar.conversieratio": {
+          "doel": null,
+          "maanden": {}
+        },
+        "evolar.transacties": {
+          "doel": null,
+          "maanden": {}
+        },
+        "evolar.omzet": {
+          "doel": null,
+          "maanden": {}
+        },
+        "evolar.gem_orderwaarde": {
+          "doel": null,
+          "maanden": {}
+        },
+        "evolar.ads_kosten": {
+          "doel": null,
+          "maanden": {}
+        },
+        "evolar.roas": {
+          "doel": null,
+          "maanden": {}
+        },
+        "meerdanlicht.sessies": {
+          "doel": null,
+          "maanden": {}
+        },
+        "meerdanlicht.organische_klikken": {
+          "doel": null,
+          "maanden": {}
+        },
+        "meerdanlicht.productweergave_ratio": {
+          "doel": null,
+          "maanden": {}
+        },
+        "meerdanlicht.add_to_cart_ratio": {
+          "doel": null,
+          "maanden": {}
+        },
+        "meerdanlicht.conversieratio": {
+          "doel": null,
+          "maanden": {}
+        },
+        "meerdanlicht.transacties": {
+          "doel": null,
+          "maanden": {}
+        },
+        "meerdanlicht.omzet": {
+          "doel": null,
+          "maanden": {}
+        },
+        "meerdanlicht.gem_orderwaarde": {
+          "doel": null,
+          "maanden": {}
+        },
+        "meerdanlicht.ads_kosten": {
+          "doel": null,
+          "maanden": {}
+        },
+        "meerdanlicht.roas": {
+          "doel": null,
+          "maanden": {}
+        },
+        "isenvi.sessies": {
+          "doel": null,
+          "maanden": {}
+        },
+        "isenvi.organische_klikken": {
+          "doel": null,
+          "maanden": {}
+        },
+        "isenvi.productweergave_ratio": {
+          "doel": null,
+          "maanden": {}
+        },
+        "isenvi.add_to_cart_ratio": {
+          "doel": null,
+          "maanden": {}
+        },
+        "isenvi.conversieratio": {
+          "doel": null,
+          "maanden": {}
+        },
+        "isenvi.transacties": {
+          "doel": null,
+          "maanden": {}
+        },
+        "isenvi.omzet": {
+          "doel": null,
+          "maanden": {}
+        },
+        "isenvi.gem_orderwaarde": {
+          "doel": null,
+          "maanden": {}
+        },
+        "isenvi.ads_kosten": {
+          "doel": null,
+          "maanden": {}
+        },
+        "isenvi.roas": {
+          "doel": null,
+          "maanden": {}
+        }
       },
-      "initiatieven": [
-        {"naam": "Black Friday-campagne", "eigenaar": "Stefan", "kpis": ["omzet", "roas"]},
-        {"naam": "Categoriepagina's SEO", "eigenaar": "Guus", "kpis": ["organische_klikken", "sessies"]}
-      ],
+      "initiatieven": [],
       "notities": []
     }
   }

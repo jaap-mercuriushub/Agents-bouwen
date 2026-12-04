@@ -1,0 +1,182 @@
+"""Handeling 1 · Haal de maandcijfers per funnelfase op  →  RAILWAY (vaste code, geen AI).
+
+Leest via de AdPage MCP-server (alleen lezen) per webshop:
+  - funnel (unieke sessies per stap)      → awareness + consideratie + conversieratio
+  - omzet en transacties (EUR, ECB-koers) → conversie
+  - Google Ads kosten en conversiewaarde  → ROAS
+  - Search Console klikken (optioneel)    → organisch bereik
+
+Wat niet op te halen is, wordt een bronopmerking; er wordt nooit een waarde verzonnen.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import calendar
+import json
+import os
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+# Welke KPI's deze bron levert, per funnelfase. Deze sleutels zijn het tweede deel van de
+# roadmap-KPI-id: "<webshop>.<kpi>", bijv. "evolar.omzet".
+KPI_SJABLONEN: list[dict[str, Any]] = [
+    {"kpi": "sessies", "naam": "Sessies", "funnelfase": "awareness", "eenheid": "", "aggregatie": "som", "richting": "hoger_is_beter"},
+    {"kpi": "organische_klikken", "naam": "Organische klikken (Search Console)", "funnelfase": "awareness", "eenheid": "", "aggregatie": "som", "richting": "hoger_is_beter"},
+    {"kpi": "productweergave_ratio", "naam": "Sessies met productweergave", "funnelfase": "consideratie", "eenheid": "%", "aggregatie": "gemiddelde", "richting": "hoger_is_beter"},
+    {"kpi": "add_to_cart_ratio", "naam": "Sessies met add-to-cart", "funnelfase": "consideratie", "eenheid": "%", "aggregatie": "gemiddelde", "richting": "hoger_is_beter"},
+    {"kpi": "conversieratio", "naam": "Conversieratio", "funnelfase": "conversie", "eenheid": "%", "aggregatie": "gemiddelde", "richting": "hoger_is_beter"},
+    {"kpi": "transacties", "naam": "Transacties", "funnelfase": "conversie", "eenheid": "", "aggregatie": "som", "richting": "hoger_is_beter"},
+    {"kpi": "omzet", "naam": "Omzet", "funnelfase": "conversie", "eenheid": "EUR", "aggregatie": "som", "richting": "hoger_is_beter"},
+    {"kpi": "gem_orderwaarde", "naam": "Gemiddelde orderwaarde", "funnelfase": "conversie", "eenheid": "EUR", "aggregatie": "gemiddelde", "richting": "hoger_is_beter"},
+    {"kpi": "ads_kosten", "naam": "Google Ads-kosten", "funnelfase": "conversie", "eenheid": "EUR", "aggregatie": "som", "richting": "lager_is_beter"},
+    {"kpi": "roas", "naam": "ROAS Google Ads", "funnelfase": "conversie", "eenheid": "x", "aggregatie": "gemiddelde", "richting": "hoger_is_beter"},
+]
+
+
+def maandperiode(maand: str) -> tuple[str, str]:
+    jaar, mnd = (int(x) for x in maand.split("-"))
+    return f"{maand}-01", f"{maand}-{calendar.monthrange(jaar, mnd)[1]:02d}"
+
+
+@dataclass
+class Maandcijfers:
+    maand: str
+    waarden: dict[str, float] = field(default_factory=dict)      # "<shop>.<kpi>" -> waarde
+    opmerkingen: list[str] = field(default_factory=list)         # wat ontbrak of afweek, per bron
+
+
+class ToolAanroeper(Protocol):
+    async def __call__(self, naam: str, argumenten: dict[str, Any]) -> dict[str, Any]: ...
+
+
+def _r(x: float, n: int = 2) -> float:
+    return round(x, n)
+
+
+async def haal_shop_op(roep: ToolAanroeper, shop: dict[str, Any], maand: str, uit: Maandcijfers) -> None:
+    sid, cid = shop["id"], shop["container_id"]
+    start, eind = maandperiode(maand)
+    bereik = {"container_id": cid, "start_date": start, "end_date": eind}
+
+    # Funnel: unieke sessies per stap.
+    try:
+        f = await roep("get_funnel", dict(bereik))
+        stappen = {s["label"]: s["value"] for s in f.get("steps", [])}
+        pv = stappen.get("Page View")
+        if pv:
+            uit.waarden[f"{sid}.sessies"] = pv
+            for label, kpi in (("View Item", "productweergave_ratio"), ("Add to Cart", "add_to_cart_ratio"), ("Purchase", "conversieratio")):
+                if stappen.get(label) is not None:
+                    uit.waarden[f"{sid}.{kpi}"] = _r(stappen[label] / pv * 100)
+        else:
+            uit.opmerkingen.append(f"{shop['naam']}: funnel gaf geen sessies voor {maand}.")
+    except Exception as e:  # noqa: BLE001 - elke bronfout wordt een opmerking, de run gaat door
+        uit.opmerkingen.append(f"{shop['naam']}: funnel niet opgehaald ({e}).")
+
+    # Omzet en transacties.
+    try:
+        r = await roep("get_revenue", dict(bereik))
+        rijen = r.get("rows", [])
+        if rijen:
+            omzet = sum(x.get("revenue", 0) for x in rijen)
+            trans = sum(x.get("transactions", 0) for x in rijen)
+            uit.waarden[f"{sid}.omzet"] = _r(omzet)
+            uit.waarden[f"{sid}.transacties"] = trans
+            if trans:
+                uit.waarden[f"{sid}.gem_orderwaarde"] = _r(omzet / trans)
+        else:
+            uit.opmerkingen.append(f"{shop['naam']}: geen omzetregels voor {maand}.")
+        for w in (r.get("fx") or {}).get("warnings", []) or []:
+            uit.opmerkingen.append(f"{shop['naam']} omzet: {w}")
+    except Exception as e:  # noqa: BLE001
+        uit.opmerkingen.append(f"{shop['naam']}: omzet niet opgehaald ({e}).")
+
+    # Google Ads: alle gekoppelde accounts van de container, op accountniveau.
+    try:
+        g = await roep("query_google_ads", {
+            **bereik,
+            "query_type": "custom",
+            "custom_query": (
+                "SELECT metrics.cost_micros, metrics.conversions_value FROM customer "
+                f"WHERE segments.date BETWEEN '{start}' AND '{eind}'"
+            ),
+        })
+        rijen = g.get("data") or []
+        if rijen:
+            kosten = sum(x.get("metrics.costMicros", 0) for x in rijen) / 1_000_000
+            waarde = sum(x.get("metrics.conversionsValue", 0) for x in rijen)
+            uit.waarden[f"{sid}.ads_kosten"] = _r(kosten)
+            if kosten:
+                uit.waarden[f"{sid}.roas"] = _r(waarde / kosten)
+        else:
+            uit.opmerkingen.append(f"{shop['naam']}: geen Google Ads-data ({g.get('summary') or g.get('title', 'niet gekoppeld')}).")
+        if g.get("partial"):
+            uit.opmerkingen.append(f"{shop['naam']} Google Ads onvolledig: {g.get('summary')}")
+    except Exception as e:  # noqa: BLE001
+        uit.opmerkingen.append(f"{shop['naam']}: Google Ads niet opgehaald ({e}).")
+
+    # Search Console (optioneel: niet elke container heeft het gekoppeld).
+    try:
+        s = await roep("query_search_console", {**bereik, "dimensions": ["date"], "row_limit": 1000})
+        if s.get("type") == "connect-integration":
+            uit.opmerkingen.append(f"{shop['naam']}: Search Console niet gekoppeld in AdPage, organische klikken ontbreken.")
+        else:
+            rijen = s.get("rows") or s.get("data") or []
+            if rijen:
+                uit.waarden[f"{sid}.organische_klikken"] = sum(x.get("clicks", 0) for x in rijen)
+            else:
+                uit.opmerkingen.append(f"{shop['naam']}: Search Console gaf geen klikken voor {maand}.")
+    except Exception as e:  # noqa: BLE001
+        uit.opmerkingen.append(f"{shop['naam']}: Search Console niet opgehaald ({e}).")
+
+
+async def haal_maand_op(roep: ToolAanroeper, webshops: list[dict[str, Any]], maand: str) -> Maandcijfers:
+    uit = Maandcijfers(maand=maand)
+    for shop in webshops:
+        if shop.get("actief", True):
+            await haal_shop_op(roep, shop, maand, uit)
+    return uit
+
+
+# --------------------------------------------------------------------------- AdPage MCP
+def _lees_resultaat(resultaat: Any) -> dict[str, Any]:
+    if getattr(resultaat, "is_error", False):
+        tekst = " ".join(getattr(c, "text", "") for c in resultaat.content)
+        raise RuntimeError(tekst or "AdPage gaf een fout terug")
+    # AdPage geeft JSON als tekst terug; sommige servers (ook) als structured content.
+    kandidaten: list[Any] = ["".join(getattr(c, "text", "") for c in resultaat.content)]
+    sc = getattr(resultaat, "structured_content", None)
+    if sc is not None:
+        kandidaten.append(sc.get("result", sc) if isinstance(sc, dict) and len(sc) == 1 else sc)
+    for k in kandidaten:
+        if isinstance(k, str):
+            try:
+                k = json.loads(k)
+            except json.JSONDecodeError:
+                continue
+        if isinstance(k, dict):
+            return k
+        if isinstance(k, list):
+            return {"data": k}
+    raise RuntimeError(f"Onleesbaar antwoord van AdPage: {kandidaten[0][:200]!r}")
+
+
+async def haal_maand_op_via_adpage(webshops: list[dict[str, Any]], maand: str, url: str | None = None) -> Maandcijfers:
+    """Verbind met de AdPage MCP-server (URL met token in ADPAGE_MCP_URL) en haal de maand op."""
+    from mcp import ClientSession
+    from mcp.client.streamable_http import streamable_http_client
+
+    url = url or os.environ["ADPAGE_MCP_URL"]
+    async with streamable_http_client(url) as (lees, schrijf):
+        async with ClientSession(lees, schrijf) as sessie:
+            await sessie.initialize()
+
+            async def roep(naam: str, argumenten: dict[str, Any]) -> dict[str, Any]:
+                return _lees_resultaat(await sessie.call_tool(naam, argumenten, read_timeout_seconds=120))
+
+            return await haal_maand_op(roep, webshops, maand)
+
+
+def haal_op(webshops: list[dict[str, Any]], maand: str) -> Maandcijfers:
+    return asyncio.run(haal_maand_op_via_adpage(webshops, maand))

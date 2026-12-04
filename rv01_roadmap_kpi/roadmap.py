@@ -205,18 +205,36 @@ class Roadmap:
         )
         return resultaat
 
-    def voeg_notitie_toe(self, kwartaal: str, tekst: str, kpi_id: str | None = None) -> dict[str, Any]:
+    def voeg_notitie_toe(
+        self, kwartaal: str, tekst: str, kpi_id: str | None = None, maand: str | None = None
+    ) -> dict[str, Any]:
         if kpi_id is not None and kpi_id not in self.definities:
             raise RoadmapFout(f"Onbekende KPI '{kpi_id}'.")
         kw = self.kwartaal(kwartaal, maak_aan=True)
         notitie = {
             "kpi_id": kpi_id,
+            "maand": maand,
             "tekst": tekst.strip(),
             "door": "agent-rv01",
             "op": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
         kw["notities"].append(notitie)
         return notitie
+
+    def wis_agentnotities(self, kwartaal: str, maand: str) -> None:
+        """Bij een herhaalde run voor dezelfde maand vervangen we de eigen notities, niet stapelen."""
+        kw = self.kwartaal(kwartaal, maak_aan=True)
+        kw["notities"] = [
+            n for n in kw["notities"] if not (n.get("door") == "agent-rv01" and n.get("maand") == maand)
+        ]
+
+    def zorg_voor_definitie(self, definitie: dict[str, Any]) -> bool:
+        """Voeg een KPI-definitie toe als die nog niet bestaat (geen doel: dat zet Jaap). True = toegevoegd."""
+        if definitie["id"] in self.definities:
+            return False
+        self.data["kpi_definities"].append(definitie)
+        self.valideer()
+        return True
 
     # -------------------------------------------------------------- export
     def als_markdown(self, kwartaal: str) -> str:
@@ -227,8 +245,8 @@ class Roadmap:
         regels = [
             f"## Roadmap {kwartaal} – KPI's per funnelfase",
             "",
-            "| Funnelfase | KPI | Doel | Stand | Realisatie | Status | Maanden |",
-            "|---|---|---|---|---|---|---|",
+            "| Webshop | Funnelfase | KPI | Doel | Stand | Realisatie | Status | Maanden |",
+            "|---|---|---|---|---|---|---|---|",
         ]
         volgorde = {d["id"]: i for i, d in enumerate(self.data["kpi_definities"])}
         for kpi_id in sorted(kw["kpis"], key=lambda k: volgorde.get(k, 999)):
@@ -238,7 +256,7 @@ class Roadmap:
             fmt = lambda v: "–" if v is None else _nl(v) + (f" {eenheid}" if eenheid else "")
             real = "–" if e.get("realisatie_pct") is None else f"{_nl(e['realisatie_pct'])}%"
             regels.append(
-                f"| {d['funnelfase']} | {d['naam']} | {fmt(e.get('doel'))} | {fmt(e.get('kwartaalstand'))} "
+                f"| {d.get('webshop', '')} | {d['funnelfase']} | {d['naam']} | {fmt(e.get('doel'))} | {fmt(e.get('kwartaalstand'))} "
                 f"| {real} | {icoon.get(e.get('status'), '')} {e.get('status', '')} | {e.get('maanden_binnen', 0)}/3 |"
             )
         if kw.get("initiatieven"):
@@ -249,7 +267,7 @@ class Roadmap:
         if kw.get("notities"):
             regels += ["", "### Notities"]
             for n in kw["notities"][-10:]:
-                pre = f"[{n['kpi_id']}] " if n.get("kpi_id") else ""
+                pre = (f"{n['maand']} " if n.get("maand") else "") + (f"[{n['kpi_id']}] " if n.get("kpi_id") else "")
                 regels.append(f"- {pre}{n['tekst']}")
         return "\n".join(regels) + "\n"
 

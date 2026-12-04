@@ -1,119 +1,143 @@
+import asyncio
 import json
 import shutil
 from pathlib import Path
 
 import pytest
 
-from rv01_roadmap_kpi.__main__ import main
-from rv01_roadmap_kpi.agent import Afronding, maak_tools, voer_uit
-from rv01_roadmap_kpi.roadmap import (
-    Roadmap,
-    RoadmapFout,
-    kwartaal_van_maand,
-    maanden_van_kwartaal,
-    valideer_maandrapport,
-)
+from rv01_roadmap_kpi.agent import definities_voor, voer_uit, vorige_maand
+from rv01_roadmap_kpi.bronnen import Maandcijfers, haal_maand_op, maandperiode
+from rv01_roadmap_kpi.duiding import Duiding, Toelichting
+from rv01_roadmap_kpi.opslag import BestandOpslag
+from rv01_roadmap_kpi.roadmap import Roadmap, RoadmapFout, kwartaal_van_maand, maanden_van_kwartaal
 
-DATA = Path(__file__).resolve().parent.parent / "data"
+ROOT = Path(__file__).resolve().parent.parent
+WEBSHOPS = json.loads((ROOT / "config" / "webshops.json").read_text("utf-8"))["webshops"]
+GLG = next(s for s in WEBSHOPS if s["id"] == "gloeilampgoedkoop")
+
+# Antwoorden zoals AdPage ze geeft (ingekort uit een echte aanroep, november 2026).
+FUNNEL = {"type": "funnel", "steps": [
+    {"label": "Page View", "value": 711331}, {"label": "View Item", "value": 364703},
+    {"label": "Add to Cart", "value": 52637}, {"label": "Begin Checkout", "value": 45951},
+    {"label": "Purchase", "value": 17612}]}
+OMZET = {"type": "line", "rows": [
+    {"date": "2026-11-01", "revenue": 19878.42, "transactions": 641},
+    {"date": "2026-11-02", "revenue": 38943.94, "transactions": 1088}]}
+ADS = {"data": [
+    {"account_name": "A", "metrics.conversionsValue": 44111.32, "metrics.costMicros": 21728735981},
+    {"account_name": "B", "metrics.conversionsValue": 21243.85, "metrics.costMicros": 10847840736}],
+    "partial": True, "summary": "9/10 accounts. Fouten: Billigalampor.sek: HTTP 403"}
+GSC_NIET_GEKOPPELD = {"type": "connect-integration", "title": "Google Search Console niet gekoppeld"}
+
+
+def nep_adpage(antwoorden):
+    aanroepen = []
+
+    async def roep(naam, argumenten):
+        aanroepen.append((naam, argumenten))
+        a = antwoorden[naam]
+        if isinstance(a, Exception):
+            raise a
+        return a
+
+    roep.aanroepen = aanroepen
+    return roep
 
 
 @pytest.fixture
-def roadmap():
-    return Roadmap.laad(DATA / "roadmap.voorbeeld.json")
+def opslag(tmp_path):
+    pad = tmp_path / "roadmap.json"
+    shutil.copy(ROOT / "data" / "roadmap.voorbeeld.json", pad)
+    return BestandOpslag(pad)
 
 
-@pytest.fixture
-def rapport():
-    return json.loads((DATA / "maandrapport.voorbeeld.json").read_text("utf-8"))
-
-
-def test_kwartalen():
+def test_perioden():
     assert kwartaal_van_maand("2026-11") == "2026-Q4"
-    assert kwartaal_van_maand("2026-01") == "2026-Q1"
     assert maanden_van_kwartaal("2026-Q2") == ["2026-04", "2026-05", "2026-06"]
+    assert maandperiode("2026-02") == ("2026-02-01", "2026-02-28")
+    assert vorige_maand(__import__("datetime").date(2027, 1, 4)) == "2026-12"
     with pytest.raises(RoadmapFout):
         kwartaal_van_maand("2026-13")
 
 
-def test_som_wordt_pro_rata_vergeleken(roadmap):
-    r = roadmap.zet_maandwaarde("omzet", "2026-11", 512400, bron="test")
-    assert r["kwartaalstand"] == 418000 + 512400
-    # doel 1.350.000 over 3 maanden -> pro rata 900.000 na 2 maanden
-    assert r["realisatie_pct"] == round(930400 / 900000 * 100, 1)
-    assert r["status"] == "op_koers"
+def test_ophalen_uit_adpage_antwoorden():
+    roep = nep_adpage({"get_funnel": FUNNEL, "get_revenue": OMZET, "query_google_ads": ADS,
+                       "query_search_console": GSC_NIET_GEKOPPELD})
+    uit = asyncio.run(haal_maand_op(roep, [GLG], "2026-11"))
+    w = uit.waarden
+    assert w["gloeilampgoedkoop.sessies"] == 711331
+    assert w["gloeilampgoedkoop.conversieratio"] == round(17612 / 711331 * 100, 2)
+    assert w["gloeilampgoedkoop.omzet"] == round(19878.42 + 38943.94, 2)
+    assert w["gloeilampgoedkoop.transacties"] == 641 + 1088
+    assert w["gloeilampgoedkoop.ads_kosten"] == round((21728735981 + 10847840736) / 1e6, 2)
+    assert "gloeilampgoedkoop.organische_klikken" not in w
+    assert any("Search Console niet gekoppeld" in o for o in uit.opmerkingen)
+    assert any("onvolledig" in o for o in uit.opmerkingen)
+    # alleen lezen, met de juiste maandgrenzen
+    assert {n for n, _ in roep.aanroepen} == {"get_funnel", "get_revenue", "query_google_ads", "query_search_console"}
+    assert roep.aanroepen[0][1]["end_date"] == "2026-11-30"
 
 
-def test_gemiddelde_en_laatste(roadmap):
-    r = roadmap.zet_maandwaarde("conversieratio", "2026-11", 2.55, bron="test")
-    assert r["kwartaalstand"] == pytest.approx((2.31 + 2.55) / 2)
-    r = roadmap.zet_maandwaarde("herhaalaankoop_pct", "2026-11", 31.2, bron="test")
-    assert r["kwartaalstand"] == 31.2
+def test_bronfout_stopt_de_run_niet():
+    roep = nep_adpage({"get_funnel": RuntimeError("timeout"), "get_revenue": OMZET,
+                       "query_google_ads": {"data": []}, "query_search_console": {"rows": []}})
+    uit = asyncio.run(haal_maand_op(roep, [GLG], "2026-11"))
+    assert "gloeilampgoedkoop.omzet" in uit.waarden
+    assert any("funnel niet opgehaald" in o for o in uit.opmerkingen)
 
 
-def test_lager_is_beter(roadmap):
-    r = roadmap.zet_maandwaarde("cpa", "2026-11", 20.0, bron="test")
-    # gemiddelde 16,6 tegen doel 14 -> 14/16,6 = 84% -> achter
-    assert r["status"] == "achter"
+def test_rekenen_som_pro_rata_en_lager_is_beter():
+    rm = Roadmap.laad(ROOT / "data" / "roadmap.voorbeeld.json")
+    rm.kwartaal("2026-Q4")["kpis"]["evolar.omzet"]["doel"] = 300000
+    r = rm.zet_maandwaarde("evolar.omzet", "2026-10", 95000, bron="t")
+    assert r["realisatie_pct"] == 95.0 and r["status"] == "aandacht"  # 95.000 van pro rata 100.000
+    rm.kwartaal("2026-Q4")["kpis"]["evolar.ads_kosten"]["doel"] = 10000
+    r = rm.zet_maandwaarde("evolar.ads_kosten", "2026-10", 4000, bron="t")
+    assert r["status"] == "achter"  # 4.000 tegen pro rata 3.333: te hoog bij lager_is_beter
 
 
-def test_bestaande_waarde_niet_stil_overschrijven(roadmap):
-    with pytest.raises(RoadmapFout, match="al waarde"):
-        roadmap.zet_maandwaarde("omzet", "2026-10", 1.0, bron="test")
-    # dezelfde waarde opnieuw zetten mag (idempotent bij herhaalde run)
-    roadmap.zet_maandwaarde("omzet", "2026-10", 418000, bron="test")
-
-
-def test_onbekende_kpi(roadmap):
-    with pytest.raises(RoadmapFout, match="Onbekende KPI"):
-        roadmap.zet_maandwaarde("bestaat_niet", "2026-11", 1, bron="test")
-
-
-def test_maandrapport_validatie(rapport):
-    assert valideer_maandrapport(rapport) == "2026-11"
+def test_bestaande_waarde_alleen_met_overschrijf(opslag):
+    rm = opslag.laad()
+    rm.zet_maandwaarde("evolar.omzet", "2026-11", 1, bron="t")
     with pytest.raises(RoadmapFout):
-        valideer_maandrapport({"maand": "nov", "funnelfases": {}})
+        rm.zet_maandwaarde("evolar.omzet", "2026-11", 2, bron="t")
+    assert rm.zet_maandwaarde("evolar.omzet", "2026-11", 2, bron="t", overschrijf=True)["kwartaalstand"] == 2
 
 
-def test_tools_geven_fouten_terug_in_plaats_van_crashen(roadmap, rapport):
-    afronding = Afronding()
-    tools = {t.name: t for t in maak_tools(roadmap, rapport, afronding)}
-    uit = json.loads(tools["zet_kpi_in_roadmap"].call(
-        {"kpi_id": "omzet", "maand": "2026-10", "waarde": 1, "bron_kpi": "x"}))
-    assert "fout" in uit  # andere maand dan het rapport
-    uit = json.loads(tools["zet_kpi_in_roadmap"].call(
-        {"kpi_id": "roas", "maand": "2026-11", "waarde": 5.1, "bron_kpi": "conversie/ROAS Google"}))
-    assert uit["kwartaalstand"] == pytest.approx(5.75)
-    tools["rond_af"].call({"samenvatting": "s", "afwijkingen": [], "niet_gemapt": [], "vragen_voor_jaap": ["v"]})
-    assert afronding.aangeroepen and afronding.vragen_voor_jaap == ["v"]
+def _haal(webshops, maand):
+    return Maandcijfers(maand=maand, waarden={"evolar.omzet": 120000.0, "evolar.roas": 5.2},
+                        opmerkingen=["Evolar: Search Console niet gekoppeld in AdPage, organische klikken ontbreken."])
 
 
-def test_run_zonder_ai(roadmap, rapport):
-    res = voer_uit(roadmap, rapport, gebruik_ai=False)
-    assert res["kwartaal"] == "2026-Q4"
-    assert res["status"] == "handwerk_nodig"
-    assert any("Nieuwsbriefinschrijvingen" in n for n in res["niet_gemapt"])
-    assert "Roadmap 2026-Q4" in res["roadmap_markdown"]
-    assert res["doorlooptijd_s"] >= 0
+def test_volledige_run_zonder_ai(opslag):
+    res = voer_uit(opslag, WEBSHOPS, "2026-11", haal=_haal, duider=None)
+    assert res["status"] == "handwerk_nodig"  # geen doelen + bronopmerking
+    assert res["aantal_waarden"] == 2
+    assert "evolar.omzet" in res["kpis_zonder_doel"]
+    opgeslagen = json.loads(opslag.pad.read_text("utf-8"))
+    assert opgeslagen["kwartalen"]["2026-Q4"]["kpis"]["evolar.omzet"]["maanden"]["2026-11"] == 120000.0
+    assert (opslag.pad.parent / "roadmap-2026-Q4.md").exists()
+    assert set(res["doorlooptijd_per_handeling_s"]) == {"1_ophalen_s", "2_rekenen_s", "3_duiden_s", "4_opslaan_s"}
 
 
-def test_cli_schrijft_roadmap_en_runlog(tmp_path, capsys):
-    rm = tmp_path / "roadmap.json"
-    shutil.copy(DATA / "roadmap.voorbeeld.json", rm)
-    code = main([
-        "--roadmap", str(rm),
-        "--rapport", str(DATA / "maandrapport.voorbeeld.json"),
-        "--zonder-ai",
-        "--runlog", str(tmp_path / "runs.jsonl"),
-    ])
-    assert code == 0
-    uit = json.loads(capsys.readouterr().out)
-    assert uit["status"] == "handwerk_nodig"
-    opgeslagen = json.loads(rm.read_text("utf-8"))
-    assert opgeslagen["kwartalen"]["2026-Q4"]["kpis"]["omzet"]["maanden"]["2026-11"] == 512400
-    assert len((tmp_path / "runs.jsonl").read_text().splitlines()) == 1
+def test_run_met_duiding_vervangt_eigen_notities_bij_herhaling(opslag):
+    aanroepen = []
+
+    def duider(kwartaal, maand, overzicht, opmerkingen):
+        aanroepen.append(overzicht)
+        return Duiding(samenvatting="Q4 loopt.", toelichtingen=[Toelichting(kpi_id="evolar.roas", tekst="ROAS 5,2 in 2026-11.")],
+                       vragen_voor_jaap=["Doelen invullen?"]), {"input_tokens": 1, "output_tokens": 1}
+
+    voer_uit(opslag, WEBSHOPS, "2026-11", haal=_haal, duider=duider)
+    res = voer_uit(opslag, WEBSHOPS, "2026-11", haal=_haal, duider=duider)
+    notities = json.loads(opslag.pad.read_text("utf-8"))["kwartalen"]["2026-Q4"]["notities"]
+    assert len(notities) == 1 and notities[0]["kpi_id"] == "evolar.roas"
+    assert res["vragen_voor_jaap"] == ["Doelen invullen?"]
+    assert aanroepen[0]["kwartalen"]["2026-Q4"]["kpis"]["evolar.omzet"]["kwartaalstand"] == 120000.0
 
 
-def test_markdown_toont_ook_ongewijzigde_kpis(roadmap):
-    md = roadmap.als_markdown("2026-Q4")
-    assert "| awareness | Sessies | 450.000 | 152.300 |" in md
-    assert "1.350.000 EUR" in md
+def test_nieuwe_webshop_krijgt_automatisch_definities(opslag):
+    shops = WEBSHOPS + [{"id": "nieuw", "naam": "Nieuw", "container_id": "x", "actief": True}]
+    res = voer_uit(opslag, shops, "2026-11", haal=_haal, duider=None, bewaar=False)
+    assert "nieuw.omzet" in res["nieuwe_kpi_definities"]
+    assert len(definities_voor(shops)) == 50
