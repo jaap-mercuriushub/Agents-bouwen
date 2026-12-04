@@ -5,7 +5,7 @@
     python -m rv01_roadmap_kpi --zonder-ai          # alleen ophalen + rekenen
 
 Omgevingsvariabelen: ADPAGE_MCP_URL (met token), ANTHROPIC_API_KEY, ROADMAP_PAD, OPSLAG (kwik|bestand), KWIK_ROADMAP_TOKEN,
-WEBSHOPS_PAD, RUNLOG_PAD. Exitcode 0 = ok of handwerk_nodig, 1 = fout.
+WEBSHOPS_PAD, RUNLOG_PAD, MAAND (eenmalig een andere maand dan de vorige draaien). Exitcode 0 = ok of handwerk_nodig, 1 = fout.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--zonder-ai", action="store_true", help="Handeling 3 (Claude) overslaan.")
     args = p.parse_args(argv)
 
-    maand = args.maand or vorige_maand()
+    maand = args.maand or os.environ.get("MAAND") or vorige_maand()
     runlog = Path(os.environ.get("RUNLOG_PAD", "data/runs.jsonl"))
     webshops_pad = Path(os.environ.get("WEBSHOPS_PAD", HIER / "config" / "webshops.json"))
 
