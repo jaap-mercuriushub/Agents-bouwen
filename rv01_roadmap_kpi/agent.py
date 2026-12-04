@@ -7,7 +7,7 @@ De agent voert vier handelingen uit. Per handeling is gekozen wat het beste past
 | 1 | Haal maandcijfers per funnelfase op         | Railway  | Vaste API-aanroepen, moet elke maand gelijk zijn |
 | 2 | Bereken kwartaalstand, realisatie en status | Railway  | Rekenwerk: code, nooit het model                |
 | 3 | Duid de stand en schrijf toelichting/vragen | Claude   | Taal en oordeel                                  |
-| 4 | Zet de KPI's in de roadmap (straks Kwik)    | Railway  | Vaste schrijfactie                              |
+| 4 | Zet de KPI's in de roadmap in Kwik          | Railway  | Vaste schrijfactie                              |
 
 Railway start dit maandelijks als cronjob (railway.json). Niets wordt geschreven in Magento,
 AdPage, Google Ads of andere bronnen; de enige schrijfactie is de roadmap.
@@ -98,9 +98,13 @@ def voer_uit(
                 roadmap.voeg_notitie_toe(kwartaal, f"{tl.kpi_id}: {tl.tekst}", None, maand=maand)
     stappen["3_duiden_s"] = round(time.monotonic() - t, 1)
 
-    # 4 · Railway: opslaan (straks Kwik)
+    # 4 · Railway: opslaan (Kwik of bestand)
     t = time.monotonic()
-    locatie = opslag.bewaar(roadmap, kwartaal) if bewaar else None
+    locatie = (
+        opslag.bewaar(roadmap, kwartaal, duiding=duiding if duider is not None else None, bronopmerkingen=opmerkingen)
+        if bewaar
+        else None
+    )
     stappen["4_opslaan_s"] = round(time.monotonic() - t, 1)
 
     handwerk = bool(opmerkingen or zonder_doel or duiding["vragen_voor_jaap"])

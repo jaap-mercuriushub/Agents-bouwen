@@ -14,7 +14,7 @@ cijfers per funnelfase zelf op uit de bronnen. Geen n8n: Railway start hem elke 
 | 1 | Haal maandcijfers per funnelfase op per webshop | **Railway** | Vaste API-aanroepen die elke maand hetzelfde moeten gaan | `bronnen.py` |
 | 2 | Bereken kwartaalstand, realisatie en status | **Railway** | Rekenwerk hoort in code, niet in een taalmodel | `roadmap.py` |
 | 3 | Duid de stand: samenvatting, toelichting per KPI, vragen voor Jaap | **Claude** | Taal en oordeel | `duiding.py` |
-| 4 | Zet de KPI's in de roadmap (straks Kwik) | **Railway** | Vaste schrijfactie | `opslag.py` |
+| 4 | Zet de KPI's in de roadmap in Kwik | **Railway** | Vaste schrijfactie | `opslag.py` |
 
 De volgorde en de meting per handeling staan in `agent.py`.
 
@@ -59,14 +59,21 @@ schema (samenvatting, toelichting per KPI, vragen voor Jaap). Claude rekent niet
 doelen. Weigert het veiligheidsfilter onterecht, dan maakt de API het af op een ander model
 (`fallbacks: "default"`).
 
-### Roadmap (handeling 4) en Kwik
+### Roadmap (handeling 4): Kwik
 
-Nu: `roadmap.json` en `roadmap-<kwartaal>.md` op het Railway-volume. Doelen vul je per kwartaal per
-KPI in `roadmap.json` in (`"doel": null` = nog geen doel; die komen in `kpis_zonder_doel`).
+De roadmap staat in Kwik, scherm **Roadmap** (repo KWIK, branch `claude/roadmap-kpis`):
 
-Kwik: `KwikOpslag` in `opslag.py` is de plek. Nodig om hem te bouwen: de Kwik-API (endpoint en
-token) en hoe een kwartaal en een KPI in Kwik moeten heten (bord, lijst, kaart, veld). Daarna
-`OPSLAG=kwik`.
+- Per kwartaal per webshop de KPI's per funnelfase met de maandwaarden, kwartaalstand, realisatie
+  en status, plus de samenvatting, de vragen voor Jaap en de bronopmerkingen van de agent.
+- **Het doel vul je in Kwik in** (team en beheerders, inline in de tabel). Stand en status rekenen
+  in Kwik meteen mee; de agent leest het doel bij de volgende run en schrijft het nooit over.
+- De agent leest en schrijft via de edge function `kwik-roadmap` met header `x-kwik-token`.
+  Het token staat in Kwik in de tabel `kwik_private`, key `roadmap_token` (aangemaakt door migratie
+  `026_roadmap.sql`). Zet het in Railway als `KWIK_ROADMAP_TOKEN`, met `OPSLAG=kwik`.
+- Een run zonder Claude (`--zonder-ai`) werkt de cijfers bij en laat de vorige duiding staan.
+
+Zonder Kwik (`OPSLAG=bestand`): `roadmap.json` en `roadmap-<kwartaal>.md` op het Railway-volume;
+doelen dan per KPI in `roadmap.json` (`"doel": null` = nog geen doel).
 
 ### Op Railway zetten
 
@@ -74,7 +81,8 @@ token) en hoe een kwartaal en een KPI in Kwik moeten heten (bord, lijst, kaart, 
    schema: **de 4e van elke maand om 05:00 UTC** (Search Console loopt 2–3 dagen achter).
 2. Voeg een **volume** toe op `/data`, zodat de roadmap en de runlog bewaard blijven.
 3. Zet de variabelen uit `.env.voorbeeld` (AdPage-URL met token: data.adpage.io → Integrations →
-   Account integrations → Claude (MCP); de Anthropic API-sleutel uit de Claude Console).
+   Account integrations → Claude (MCP); de Anthropic API-sleutel uit de Claude Console; het
+   Kwik-token uit `kwik_private`).
 4. Test met een handmatige run (*Run now* bij de cron, of lokaal hieronder).
 
 Lokaal testen:
