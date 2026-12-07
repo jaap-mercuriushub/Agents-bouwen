@@ -62,8 +62,8 @@ class KwikOpslag:
 
     def __init__(self, url: str | None = None, token: str | None = None, http: Http = _http) -> None:
         self.url = url or os.environ.get("KWIK_ROADMAP_URL") or KWIK_ROADMAP_URL
-        # Spaties of aanhalingstekens die bij het plakken in Railway meekomen, weghalen
-        self.token = (token or os.environ.get("KWIK_ROADMAP_TOKEN", "")).strip().strip("'\"").strip()
+        # Spaties, aanhalingstekens of <> die bij het plakken in Railway meekomen, weghalen
+        self.token = (token or os.environ.get("KWIK_ROADMAP_TOKEN", "")).strip().strip("'\"<> ")
         if len(self.token) < 32:
             raise RoadmapFout("KWIK_ROADMAP_TOKEN ontbreekt (staat in Kwik: tabel kwik_private, key roadmap_token).")
         self.http = http
