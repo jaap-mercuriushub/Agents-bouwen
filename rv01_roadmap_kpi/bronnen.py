@@ -162,23 +162,29 @@ def _lees_resultaat(resultaat: Any) -> dict[str, Any]:
     raise RuntimeError(f"Onleesbaar antwoord van AdPage: {kandidaten[0][:200]!r}")
 
 
-async def haal_maand_op_via_adpage(webshops: list[dict[str, Any]], maand: str, url: str | None = None) -> Maandcijfers:
-    """Verbind met de AdPage MCP-server (URL met token in ADPAGE_MCP_URL) en haal de maand op."""
+ADPAGE_MCP_URL = "https://mcp.adpage.io/mcp"
+
+
+async def haal_maand_op_via_adpage(
+    webshops: list[dict[str, Any]], maand: str, toegangstoken: str, url: str | None = None
+) -> Maandcijfers:
+    """Verbind met de AdPage MCP-server met een OAuth-toegangstoken (via Kwik) en haal de maand op."""
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
+    from mcp.shared._httpx_utils import create_mcp_http_client
 
     # <, >, spaties en aanhalingstekens horen nooit in de URL (komen mee bij het plakken in Railway)
-    url = "".join(c for c in (url or os.environ.get("ADPAGE_MCP_URL", "")) if c not in "<> '\"\n\r\t")
-    if not url.startswith("https://") or "token=" not in url:
-        raise RuntimeError("ADPAGE_MCP_URL ontbreekt of mist '?token=…' (data.adpage.io → Integrations → Claude (MCP)).")
-    async with streamable_http_client(url) as (lees, schrijf):
-        async with ClientSession(lees, schrijf) as sessie:
-            await sessie.initialize()
+    url = "".join(c for c in (url or os.environ.get("ADPAGE_MCP_URL") or ADPAGE_MCP_URL) if c not in "<> '\"\n\r\t")
+    url = url.split("?")[0]  # een oud ?token=… doet niets meer: AdPage werkt alleen met OAuth
+    async with create_mcp_http_client(headers={"Authorization": f"Bearer {toegangstoken}"}) as http:
+        async with streamable_http_client(url, http_client=http) as (lees, schrijf):
+            async with ClientSession(lees, schrijf) as sessie:
+                await sessie.initialize()
 
-            async def roep(naam: str, argumenten: dict[str, Any]) -> dict[str, Any]:
-                return _lees_resultaat(await sessie.call_tool(naam, argumenten, read_timeout_seconds=120))
+                async def roep(naam: str, argumenten: dict[str, Any]) -> dict[str, Any]:
+                    return _lees_resultaat(await sessie.call_tool(naam, argumenten, read_timeout_seconds=120))
 
-            return await haal_maand_op(roep, webshops, maand)
+                return await haal_maand_op(roep, webshops, maand)
 
 
 def _kern(e: BaseException) -> BaseException:
@@ -188,13 +194,17 @@ def _kern(e: BaseException) -> BaseException:
 
 
 def haal_op(webshops: list[dict[str, Any]], maand: str) -> Maandcijfers:
+    from .opslag import KwikOpslag
+
+    # AdPage kent alleen inloggen via de browser. Een beheerder koppelt AdPage één keer in Kwik
+    # (Roadmap → Koppel AdPage); Kwik bewaart de toegang en geeft hier een vers toegangstoken.
+    toegangstoken = KwikOpslag().adpage_toegangstoken()
     try:
-        return asyncio.run(haal_maand_op_via_adpage(webshops, maand))
+        return asyncio.run(haal_maand_op_via_adpage(webshops, maand, toegangstoken))
     except BaseExceptionGroup as groep:
         kern = _kern(groep)
         if "auth" in str(kern).lower():
             raise RuntimeError(
-                f"AdPage weigert de verbinding ({kern}). Controleer het token in ADPAGE_MCP_URL: "
-                "kopieer de volledige URL opnieuw uit data.adpage.io → Integrations → Claude (MCP)."
+                f"AdPage weigert de verbinding ({kern}). Koppel AdPage opnieuw in Kwik: Roadmap → Koppel AdPage."
             ) from groep
         raise RuntimeError(f"AdPage niet bereikbaar: {kern}") from groep

@@ -83,6 +83,10 @@ class KwikOpslag:
             raise RoadmapFout(f"Kwik gaf {status} op {methode}: {antwoord.get('error', antwoord)}")
         return antwoord
 
+    def adpage_toegangstoken(self) -> str:
+        """Een geldig AdPage-toegangstoken; Kwik ververst het zo nodig met de bewaarde koppeling."""
+        return self._vraag("GET", query="/adpage/token")["access_token"]
+
     def laad(self) -> Roadmap:
         antwoord = self._vraag("GET")
         defs: dict[str, dict[str, Any]] = {}

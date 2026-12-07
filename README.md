@@ -20,8 +20,14 @@ De volgorde en de meting per handeling staan in `agent.py`.
 
 ### Bronnen en KPI's (handeling 1)
 
-Alles komt via de AdPage MCP-server (`https://mcp.adpage.io/mcp?token=…`), alleen lezen, per
-AdPage-container uit `config/webshops.json` (Gloeilampgoedkoop, Evolar, Meerdanlicht, Isenvi).
+Alles komt via de AdPage MCP-server (`https://mcp.adpage.io/mcp`), alleen lezen, per AdPage-container
+uit `config/webshops.json` (Gloeilampgoedkoop, Evolar, Meerdanlicht, Isenvi).
+
+**Toegang tot AdPage:** AdPage kent geen token in de URL meer, alleen inloggen via de browser (OAuth).
+Een beheerder koppelt AdPage daarom één keer in Kwik: **Roadmap → Koppel AdPage**. Kwik bewaart de
+toegang (refresh token in `kwik_private`, key `adpage_tokens`) en de agent vraagt bij elke run via
+`kwik-roadmap/adpage/token` een vers toegangstoken op. Vervalt de koppeling, dan zegt het runlog dat
+en klik je opnieuw op Koppel AdPage.
 
 | Funnelfase | KPI | Bron in AdPage | Maand → kwartaal |
 |---|---|---|---|
@@ -84,9 +90,8 @@ doelen dan per KPI in `roadmap.json` (`"doel": null` = nog geen doel).
 1. Nieuw project → *Deploy from GitHub repo* → deze repo. `railway.json` zet de startopdracht en het
    schema: **de 4e van elke maand om 05:00 UTC** (Search Console loopt 2–3 dagen achter).
 2. Voeg een **volume** toe op `/data`, zodat de roadmap en de runlog bewaard blijven.
-3. Zet de variabelen uit `.env.voorbeeld` (AdPage-URL met token: data.adpage.io → Integrations →
-   Account integrations → Claude (MCP); de Anthropic API-sleutel uit de Claude Console; het
-   Kwik-token uit `kwik_private`).
+3. Zet de variabelen uit `.env.voorbeeld` (de Anthropic API-sleutel uit de Claude Console en het
+   Kwik-token uit `kwik_private`) en koppel AdPage één keer in Kwik (Roadmap → Koppel AdPage).
 4. Test met een handmatige run (*Run now* bij de cron, of lokaal hieronder).
 
 Lokaal testen:
@@ -100,7 +105,7 @@ python -m pytest -q
 ```
 
 ```bash
-ADPAGE_MCP_URL='https://mcp.adpage.io/mcp?token=…' python -m rv01_roadmap_kpi --maand 2026-11 --zonder-ai --droog
+KWIK_ROADMAP_TOKEN='…' python -m rv01_roadmap_kpi --maand 2026-11 --zonder-ai --droog
 ```
 
 Daarna zonder `--zonder-ai` (met `ANTHROPIC_API_KEY`) voor de run met Claude, en zonder `--droog` om op te slaan.

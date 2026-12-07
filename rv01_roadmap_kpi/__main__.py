@@ -4,7 +4,7 @@
     python -m rv01_roadmap_kpi --maand 2026-11 --droog
     python -m rv01_roadmap_kpi --zonder-ai          # alleen ophalen + rekenen
 
-Omgevingsvariabelen: ADPAGE_MCP_URL (met token), ANTHROPIC_API_KEY, ROADMAP_PAD, OPSLAG (kwik|bestand), KWIK_ROADMAP_TOKEN,
+Omgevingsvariabelen: ANTHROPIC_API_KEY, ROADMAP_PAD, OPSLAG (kwik|bestand), KWIK_ROADMAP_TOKEN,
 WEBSHOPS_PAD, RUNLOG_PAD, MAAND (eenmalig een andere maand dan de vorige draaien). Exitcode 0 = ok of handwerk_nodig, 1 = fout.
 """
 

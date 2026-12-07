@@ -96,3 +96,20 @@ def test_fout_van_kwik_wordt_roadmapfout():
     opslag = KwikOpslag(token=TOKEN, http=lambda *a: (500, b'{"error":"kapot"}'))
     with pytest.raises(RoadmapFout, match="500.*kapot"):
         opslag.laad()
+
+
+def test_adpage_toegangstoken_via_kwik():
+    gevraagd = []
+
+    def http(methode, url, headers, body):
+        gevraagd.append((methode, url, headers.get("x-kwik-token")))
+        return 200, b'{"access_token": "abc", "verloopt_op": 1}'
+
+    assert KwikOpslag(url="https://kwik.test/kwik-roadmap", token=TOKEN, http=http).adpage_toegangstoken() == "abc"
+    assert gevraagd == [("GET", "https://kwik.test/kwik-roadmap/adpage/token", TOKEN)]
+
+
+def test_adpage_niet_gekoppeld_geeft_duidelijke_fout():
+    http = lambda *a: (409, '{"error": "AdPage is nog niet gekoppeld. Klik in Kwik → Roadmap op \'Koppel AdPage\'."}'.encode())
+    with pytest.raises(RoadmapFout, match="Koppel AdPage"):
+        KwikOpslag(token=TOKEN, http=http).adpage_toegangstoken()
