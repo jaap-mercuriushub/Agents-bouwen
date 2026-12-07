@@ -167,7 +167,10 @@ async def haal_maand_op_via_adpage(webshops: list[dict[str, Any]], maand: str, u
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
 
-    url = url or os.environ["ADPAGE_MCP_URL"]
+    # <, >, spaties en aanhalingstekens horen nooit in de URL (komen mee bij het plakken in Railway)
+    url = "".join(c for c in (url or os.environ.get("ADPAGE_MCP_URL", "")) if c not in "<> '\"\n\r\t")
+    if not url.startswith("https://") or "token=" not in url:
+        raise RuntimeError("ADPAGE_MCP_URL ontbreekt of mist '?token=…' (data.adpage.io → Integrations → Claude (MCP)).")
     async with streamable_http_client(url) as (lees, schrijf):
         async with ClientSession(lees, schrijf) as sessie:
             await sessie.initialize()
@@ -178,5 +181,20 @@ async def haal_maand_op_via_adpage(webshops: list[dict[str, Any]], maand: str, u
             return await haal_maand_op(roep, webshops, maand)
 
 
+def _kern(e: BaseException) -> BaseException:
+    while isinstance(e, BaseExceptionGroup) and len(e.exceptions) == 1:
+        e = e.exceptions[0]
+    return e
+
+
 def haal_op(webshops: list[dict[str, Any]], maand: str) -> Maandcijfers:
-    return asyncio.run(haal_maand_op_via_adpage(webshops, maand))
+    try:
+        return asyncio.run(haal_maand_op_via_adpage(webshops, maand))
+    except BaseExceptionGroup as groep:
+        kern = _kern(groep)
+        if "auth" in str(kern).lower():
+            raise RuntimeError(
+                f"AdPage weigert de verbinding ({kern}). Controleer het token in ADPAGE_MCP_URL: "
+                "kopieer de volledige URL opnieuw uit data.adpage.io → Integrations → Claude (MCP)."
+            ) from groep
+        raise RuntimeError(f"AdPage niet bereikbaar: {kern}") from groep
