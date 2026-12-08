@@ -38,17 +38,13 @@ en klik je opnieuw op Koppel AdPage.
 | conversie | Conversieratio (%) | `get_funnel` purchase ÷ page view | gemiddelde |
 | conversie | Transacties, Omzet (EUR) | `get_revenue` (ECB-koers per orderdatum) | som |
 | conversie | Gemiddelde orderwaarde | omzet ÷ transacties | gemiddelde |
-| conversie | Google Ads-kosten | `query_google_ads`, alle accounts van de container | som (lager is beter) |
-| conversie | ROAS Google Ads | conversiewaarde ÷ kosten | gemiddelde |
 
 Wat een bron niet levert, wordt een **bronopmerking**; de agent verzint nooit een waarde. Gezien in
 de testrun over november 2026 (4 december 2026):
 
 - **Search Console is bij geen van de vier containers gekoppeld in AdPage.** Organische klikken
   blijven leeg tot je hem koppelt (AdPage → Integrations).
-- **Google Ads van Meerdanlicht is niet gekoppeld in AdPage**: Ads-kosten en ROAS blijven leeg.
-- **Inactieve Ads-accounts:** Billigalampor.sek (Gloeilampgoedkoop) en Evolarshop.com (Evolar) geven
-  een 403; de overige accounts komen wel binnen. Dat staat elke maand als opmerking in het resultaat.
+- **Google Ads staat er bewust niet in**: dat beheert een externe partij, het team stuurt er niet op.
 - **Isenvi: maar 4% van de sessies heeft een productweergave** (andere shops rond 50%). Waarschijnlijk
   meet de view_item-tracking niet goed; controleer dat voordat je er een doel op zet.
 - **Retentie** (herhaalaankopen) zit er nog niet in: dat vraagt Magento-klantdata per order. Ahrefs en

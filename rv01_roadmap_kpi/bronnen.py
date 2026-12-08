@@ -3,8 +3,9 @@
 Leest via de AdPage MCP-server (alleen lezen) per webshop:
   - funnel (unieke sessies per stap)      → awareness + consideratie + conversieratio
   - omzet en transacties (EUR, ECB-koers) → conversie
-  - Google Ads kosten en conversiewaarde  → ROAS
   - Search Console klikken (optioneel)    → organisch bereik
+
+Google Ads zit er bewust niet in: dat beheert een externe partij, het team stuurt er niet op.
 
 Wat niet op te halen is, wordt een bronopmerking; er wordt nooit een waarde verzonnen.
 """
@@ -36,8 +37,6 @@ KPI_SJABLONEN: list[dict[str, Any]] = [
     {"kpi": "transacties", "naam": "Transacties", "funnelfase": "conversie", "eenheid": "", "aggregatie": "som", "richting": "hoger_is_beter"},
     {"kpi": "omzet", "naam": "Omzet", "funnelfase": "conversie", "eenheid": "EUR", "aggregatie": "som", "richting": "hoger_is_beter"},
     {"kpi": "gem_orderwaarde", "naam": "Gemiddelde orderwaarde", "funnelfase": "conversie", "eenheid": "EUR", "aggregatie": "gemiddelde", "richting": "hoger_is_beter"},
-    {"kpi": "ads_kosten", "naam": "Google Ads-kosten", "funnelfase": "conversie", "eenheid": "EUR", "aggregatie": "som", "richting": "lager_is_beter"},
-    {"kpi": "roas", "naam": "ROAS Google Ads", "funnelfase": "conversie", "eenheid": "x", "aggregatie": "gemiddelde", "richting": "hoger_is_beter"},
 ]
 
 
@@ -98,30 +97,6 @@ async def haal_shop_op(roep: ToolAanroeper, shop: dict[str, Any], maand: str, ui
             uit.opmerkingen.append(f"{shop['naam']} omzet: {w}")
     except Exception as e:  # noqa: BLE001
         uit.opmerkingen.append(f"{shop['naam']}: omzet niet opgehaald ({e}).")
-
-    # Google Ads: alle gekoppelde accounts van de container, op accountniveau.
-    try:
-        g = await roep("query_google_ads", {
-            **bereik,
-            "query_type": "custom",
-            "custom_query": (
-                "SELECT metrics.cost_micros, metrics.conversions_value FROM customer "
-                f"WHERE segments.date BETWEEN '{start}' AND '{eind}'"
-            ),
-        })
-        rijen = g.get("data") or []
-        if rijen:
-            kosten = sum(x.get("metrics.costMicros", 0) for x in rijen) / 1_000_000
-            waarde = sum(x.get("metrics.conversionsValue", 0) for x in rijen)
-            uit.waarden[f"{sid}.ads_kosten"] = _r(kosten)
-            if kosten:
-                uit.waarden[f"{sid}.roas"] = _r(waarde / kosten)
-        else:
-            uit.opmerkingen.append(f"{shop['naam']}: geen Google Ads-data ({g.get('summary') or g.get('title', 'niet gekoppeld')}).")
-        if g.get("partial"):
-            uit.opmerkingen.append(f"{shop['naam']} Google Ads onvolledig: {g.get('summary')}")
-    except Exception as e:  # noqa: BLE001
-        uit.opmerkingen.append(f"{shop['naam']}: Google Ads niet opgehaald ({e}).")
 
     # Search Console (optioneel: niet elke container heeft het gekoppeld).
     try:

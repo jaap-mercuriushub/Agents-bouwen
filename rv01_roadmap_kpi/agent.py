@@ -10,7 +10,7 @@ De agent voert vier handelingen uit. Per handeling is gekozen wat het beste past
 | 4 | Zet de KPI's in de roadmap in Kwik          | Railway  | Vaste schrijfactie                              |
 
 Railway start dit maandelijks als cronjob (railway.json). Niets wordt geschreven in Magento,
-AdPage, Google Ads of andere bronnen; de enige schrijfactie is de roadmap.
+AdPage of andere bronnen; de enige schrijfactie is de roadmap.
 """
 
 from __future__ import annotations
@@ -91,6 +91,10 @@ def voer_uit(
     actieve_ids = {d["id"] for d in actieve_defs}
     nieuwe_kpis = [d["id"] for d in actieve_defs if roadmap.zorg_voor_definitie(d)]
     kw = roadmap.kwartaal(kwartaal, maak_aan=True)
+    # KPI's die niet meer in de sjablonen staan (bijv. Google Ads) of van een inactieve webshop zijn
+    # verdwijnen uit het lopende kwartaal
+    for kpi_id in [k for k in kw["kpis"] if k not in actieve_ids]:
+        del kw["kpis"][kpi_id]
     for kpi_id in sorted(actieve_ids):
         kw["kpis"].setdefault(kpi_id, {"doel": None, "maanden": {}})
 

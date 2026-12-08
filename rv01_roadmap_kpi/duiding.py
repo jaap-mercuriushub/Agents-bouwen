@@ -38,7 +38,7 @@ Reken niets na en rond niets af op een andere manier dan in de invoer staat."""
 
 
 class Toelichting(BaseModel):
-    kpi_id: str = Field(description="Roadmap-KPI-id, bijv. 'evolar.roas'.")
+    kpi_id: str = Field(description="Roadmap-KPI-id, bijv. 'evolar.omzet'.")
     tekst: str = Field(description="Eén of twee zinnen.")
 
 

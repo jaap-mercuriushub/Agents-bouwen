@@ -74,24 +74,6 @@
       "webshop": "Gloeilampgoedkoop"
     },
     {
-      "naam": "Google Ads-kosten",
-      "funnelfase": "conversie",
-      "eenheid": "EUR",
-      "aggregatie": "som",
-      "richting": "lager_is_beter",
-      "id": "gloeilampgoedkoop.ads_kosten",
-      "webshop": "Gloeilampgoedkoop"
-    },
-    {
-      "naam": "ROAS Google Ads",
-      "funnelfase": "conversie",
-      "eenheid": "x",
-      "aggregatie": "gemiddelde",
-      "richting": "hoger_is_beter",
-      "id": "gloeilampgoedkoop.roas",
-      "webshop": "Gloeilampgoedkoop"
-    },
-    {
       "naam": "Sessies",
       "funnelfase": "awareness",
       "eenheid": "",
@@ -161,24 +143,6 @@
       "aggregatie": "gemiddelde",
       "richting": "hoger_is_beter",
       "id": "evolar.gem_orderwaarde",
-      "webshop": "Evolar"
-    },
-    {
-      "naam": "Google Ads-kosten",
-      "funnelfase": "conversie",
-      "eenheid": "EUR",
-      "aggregatie": "som",
-      "richting": "lager_is_beter",
-      "id": "evolar.ads_kosten",
-      "webshop": "Evolar"
-    },
-    {
-      "naam": "ROAS Google Ads",
-      "funnelfase": "conversie",
-      "eenheid": "x",
-      "aggregatie": "gemiddelde",
-      "richting": "hoger_is_beter",
-      "id": "evolar.roas",
       "webshop": "Evolar"
     },
     {
@@ -254,24 +218,6 @@
       "webshop": "Meerdanlicht"
     },
     {
-      "naam": "Google Ads-kosten",
-      "funnelfase": "conversie",
-      "eenheid": "EUR",
-      "aggregatie": "som",
-      "richting": "lager_is_beter",
-      "id": "meerdanlicht.ads_kosten",
-      "webshop": "Meerdanlicht"
-    },
-    {
-      "naam": "ROAS Google Ads",
-      "funnelfase": "conversie",
-      "eenheid": "x",
-      "aggregatie": "gemiddelde",
-      "richting": "hoger_is_beter",
-      "id": "meerdanlicht.roas",
-      "webshop": "Meerdanlicht"
-    },
-    {
       "naam": "Sessies",
       "funnelfase": "awareness",
       "eenheid": "",
@@ -342,24 +288,6 @@
       "richting": "hoger_is_beter",
       "id": "isenvi.gem_orderwaarde",
       "webshop": "Isenvi"
-    },
-    {
-      "naam": "Google Ads-kosten",
-      "funnelfase": "conversie",
-      "eenheid": "EUR",
-      "aggregatie": "som",
-      "richting": "lager_is_beter",
-      "id": "isenvi.ads_kosten",
-      "webshop": "Isenvi"
-    },
-    {
-      "naam": "ROAS Google Ads",
-      "funnelfase": "conversie",
-      "eenheid": "x",
-      "aggregatie": "gemiddelde",
-      "richting": "hoger_is_beter",
-      "id": "isenvi.roas",
-      "webshop": "Isenvi"
     }
   ],
   "kwartalen": {
@@ -397,14 +325,6 @@
           "doel": null,
           "maanden": {}
         },
-        "gloeilampgoedkoop.ads_kosten": {
-          "doel": null,
-          "maanden": {}
-        },
-        "gloeilampgoedkoop.roas": {
-          "doel": null,
-          "maanden": {}
-        },
         "evolar.sessies": {
           "doel": null,
           "maanden": {}
@@ -434,14 +354,6 @@
           "maanden": {}
         },
         "evolar.gem_orderwaarde": {
-          "doel": null,
-          "maanden": {}
-        },
-        "evolar.ads_kosten": {
-          "doel": null,
-          "maanden": {}
-        },
-        "evolar.roas": {
           "doel": null,
           "maanden": {}
         },
@@ -477,14 +389,6 @@
           "doel": null,
           "maanden": {}
         },
-        "meerdanlicht.ads_kosten": {
-          "doel": null,
-          "maanden": {}
-        },
-        "meerdanlicht.roas": {
-          "doel": null,
-          "maanden": {}
-        },
         "isenvi.sessies": {
           "doel": null,
           "maanden": {}
@@ -514,14 +418,6 @@
           "maanden": {}
         },
         "isenvi.gem_orderwaarde": {
-          "doel": null,
-          "maanden": {}
-        },
-        "isenvi.ads_kosten": {
-          "doel": null,
-          "maanden": {}
-        },
-        "isenvi.roas": {
           "doel": null,
           "maanden": {}
         }

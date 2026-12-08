@@ -62,7 +62,7 @@ def test_eerste_run_maakt_kpis_en_duiding_in_kwik():
     assert r["roadmap_locatie"].startswith("kwik:2026-Q4")
     post = kwik.posts[-1]
     assert post["kwartaal"] == "2026-Q4" and post["laatste_maand"] == "2026-10"
-    assert len(post["kpis"]) == 10 and all(k["webshop"] == "Evolar" for k in post["kpis"])
+    assert len(post["kpis"]) == 8 and all(k["webshop"] == "Evolar" for k in post["kpis"])
     assert "doel" not in post["kpis"][0]
     omzet = next(k for k in post["kpis"] if k["kpi_id"] == "evolar.omzet")
     assert omzet["maanden"] == {"2026-10": 30000.0} and omzet["status"] == "geen_doel"

@@ -23,10 +23,6 @@ FUNNEL = {"type": "funnel", "steps": [
 OMZET = {"type": "line", "rows": [
     {"date": "2026-11-01", "revenue": 19878.42, "transactions": 641},
     {"date": "2026-11-02", "revenue": 38943.94, "transactions": 1088}]}
-ADS = {"data": [
-    {"account_name": "A", "metrics.conversionsValue": 44111.32, "metrics.costMicros": 21728735981},
-    {"account_name": "B", "metrics.conversionsValue": 21243.85, "metrics.costMicros": 10847840736}],
-    "partial": True, "summary": "9/10 accounts. Fouten: Billigalampor.sek: HTTP 403"}
 GSC_NIET_GEKOPPELD = {"type": "connect-integration", "title": "Google Search Console niet gekoppeld"}
 
 
@@ -61,7 +57,7 @@ def test_perioden():
 
 
 def test_ophalen_uit_adpage_antwoorden():
-    roep = nep_adpage({"get_funnel": FUNNEL, "get_revenue": OMZET, "query_google_ads": ADS,
+    roep = nep_adpage({"get_funnel": FUNNEL, "get_revenue": OMZET,
                        "query_search_console": GSC_NIET_GEKOPPELD})
     uit = asyncio.run(haal_maand_op(roep, [GLG], "2026-11"))
     w = uit.waarden
@@ -69,18 +65,17 @@ def test_ophalen_uit_adpage_antwoorden():
     assert w["gloeilampgoedkoop.conversieratio"] == round(17612 / 711331 * 100, 2)
     assert w["gloeilampgoedkoop.omzet"] == round(19878.42 + 38943.94, 2)
     assert w["gloeilampgoedkoop.transacties"] == 641 + 1088
-    assert w["gloeilampgoedkoop.ads_kosten"] == round((21728735981 + 10847840736) / 1e6, 2)
+    assert not any(k.endswith((".ads_kosten", ".roas")) for k in w)  # Google Ads doet een externe partij
     assert "gloeilampgoedkoop.organische_klikken" not in w
     assert any("Search Console niet gekoppeld" in o for o in uit.opmerkingen)
-    assert any("onvolledig" in o for o in uit.opmerkingen)
     # alleen lezen, met de juiste maandgrenzen
-    assert {n for n, _ in roep.aanroepen} == {"get_funnel", "get_revenue", "query_google_ads", "query_search_console"}
+    assert {n for n, _ in roep.aanroepen} == {"get_funnel", "get_revenue", "query_search_console"}
     assert roep.aanroepen[0][1]["end_date"] == "2026-11-30"
 
 
 def test_bronfout_stopt_de_run_niet():
     roep = nep_adpage({"get_funnel": RuntimeError("timeout"), "get_revenue": OMZET,
-                       "query_google_ads": {"data": []}, "query_search_console": {"rows": []}})
+                       "query_search_console": {"rows": []}})
     uit = asyncio.run(haal_maand_op(roep, [GLG], "2026-11"))
     assert "gloeilampgoedkoop.omzet" in uit.waarden
     assert any("funnel niet opgehaald" in o for o in uit.opmerkingen)
@@ -91,8 +86,10 @@ def test_rekenen_som_pro_rata_en_lager_is_beter():
     rm.kwartaal("2026-Q4")["kpis"]["evolar.omzet"]["doel"] = 300000
     r = rm.zet_maandwaarde("evolar.omzet", "2026-10", 95000, bron="t")
     assert r["realisatie_pct"] == 95.0 and r["status"] == "aandacht"  # 95.000 van pro rata 100.000
-    rm.kwartaal("2026-Q4")["kpis"]["evolar.ads_kosten"]["doel"] = 10000
-    r = rm.zet_maandwaarde("evolar.ads_kosten", "2026-10", 4000, bron="t")
+    rm.zorg_voor_definitie({"id": "evolar.retouren", "naam": "Retouren", "funnelfase": "conversie",
+                            "aggregatie": "som", "richting": "lager_is_beter"})
+    rm.kwartaal("2026-Q4")["kpis"]["evolar.retouren"] = {"doel": 10000, "maanden": {}}
+    r = rm.zet_maandwaarde("evolar.retouren", "2026-10", 4000, bron="t")
     assert r["status"] == "achter"  # 4.000 tegen pro rata 3.333: te hoog bij lager_is_beter
 
 
@@ -105,7 +102,7 @@ def test_bestaande_waarde_alleen_met_overschrijf(opslag):
 
 
 def _haal(webshops, maand):
-    return Maandcijfers(maand=maand, waarden={"evolar.omzet": 120000.0, "evolar.roas": 5.2},
+    return Maandcijfers(maand=maand, waarden={"evolar.omzet": 120000.0, "evolar.conversieratio": 5.2},
                         opmerkingen=["Evolar: Search Console niet gekoppeld in AdPage, organische klikken ontbreken."])
 
 
@@ -125,13 +122,13 @@ def test_run_met_duiding_vervangt_eigen_notities_bij_herhaling(opslag):
 
     def duider(kwartaal, maand, overzicht, opmerkingen):
         aanroepen.append(overzicht)
-        return Duiding(samenvatting="Q4 loopt.", toelichtingen=[Toelichting(kpi_id="evolar.roas", tekst="ROAS 5,2 in 2026-11.")],
+        return Duiding(samenvatting="Q4 loopt.", toelichtingen=[Toelichting(kpi_id="evolar.conversieratio", tekst="Conversie 5,2% in 2026-11.")],
                        vragen_voor_jaap=["Doelen invullen?"]), {"input_tokens": 1, "output_tokens": 1}
 
     voer_uit(opslag, WEBSHOPS, "2026-11", haal=_haal, duider=duider)
     res = voer_uit(opslag, WEBSHOPS, "2026-11", haal=_haal, duider=duider)
     notities = json.loads(opslag.pad.read_text("utf-8"))["kwartalen"]["2026-Q4"]["notities"]
-    assert len(notities) == 1 and notities[0]["kpi_id"] == "evolar.roas"
+    assert len(notities) == 1 and notities[0]["kpi_id"] == "evolar.conversieratio"
     assert res["vragen_voor_jaap"] == ["Doelen invullen?"]
     assert aanroepen[0]["kwartalen"]["2026-Q4"]["kpis"]["evolar.omzet"]["kwartaalstand"] == 120000.0
 
@@ -140,7 +137,7 @@ def test_nieuwe_webshop_krijgt_automatisch_definities(opslag):
     shops = WEBSHOPS + [{"id": "nieuw", "naam": "Nieuw", "container_id": "x", "actief": True}]
     res = voer_uit(opslag, shops, "2026-11", haal=_haal, duider=None, bewaar=False)
     assert "nieuw.omzet" in res["nieuwe_kpi_definities"]
-    assert len(definities_voor(shops)) == 50
+    assert len(definities_voor(shops)) == 40
 
 
 def test_omzet_kwartaal_alleen_bij_volledige_historie():
@@ -161,3 +158,13 @@ def test_omzet_kwartaal_alleen_bij_volledige_historie():
     assert basis == {GLG["id"]: 9200.0} and opm == []
     basis, opm = asyncio.run(haal_omzet_basis(half, [GLG], "2026-Q2"))
     assert basis == {} and "geen automatisch omzetdoel" in opm[0]
+
+
+def test_google_ads_kpis_verdwijnen_uit_lopend_kwartaal(opslag):
+    rm = opslag.laad()
+    rm.zorg_voor_definitie({"id": "evolar.roas", "naam": "ROAS", "funnelfase": "conversie",
+                            "aggregatie": "gemiddelde", "richting": "hoger_is_beter"})
+    rm.kwartaal("2026-Q4", maak_aan=True)["kpis"]["evolar.roas"] = {"doel": None, "maanden": {"2026-10": 5.0}}
+    rm.bewaar()
+    res = voer_uit(opslag, WEBSHOPS, "2026-11", haal=_haal, duider=None)
+    assert "evolar.roas" not in opslag.laad().kwartaal("2026-Q4")["kpis"]
