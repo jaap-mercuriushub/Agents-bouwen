@@ -51,11 +51,9 @@ class Duiding(BaseModel):
 def maak_client() -> anthropic.Anthropic:
     """Anthropic-client met de sleutel uit ANTHROPIC_API_KEY, opgeschoond van plakresten (<>, spaties, quotes)."""
     sleutel = os.environ.get("ANTHROPIC_API_KEY", "").strip().strip("'\"<> ")
-    if not sleutel.startswith("sk-ant-api"):
-        raise RuntimeError(
-            "ANTHROPIC_API_KEY ontbreekt of is geen API-sleutel (die begint met 'sk-ant-api'). "
-            "Maak er een aan op console.anthropic.com → API Keys; een Claude.ai-abonnement werkt hier niet."
-        )
+    if not sleutel:
+        raise RuntimeError("ANTHROPIC_API_KEY ontbreekt. Maak een API-sleutel aan op console.anthropic.com → API Keys.")
+    # Het begin van de sleutel controleren we niet: Anthropic beoordeelt zelf of hij geldig is.
     return anthropic.Anthropic(api_key=sleutel)
 
 
