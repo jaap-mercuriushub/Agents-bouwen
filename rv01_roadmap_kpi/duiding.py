@@ -11,6 +11,7 @@ Claude rekent niets en verandert geen cijfers; die komen uit roadmap.py.
 from __future__ import annotations
 
 import json
+import os
 from typing import Any
 
 import anthropic
@@ -47,6 +48,17 @@ class Duiding(BaseModel):
     vragen_voor_jaap: list[str]
 
 
+def maak_client() -> anthropic.Anthropic:
+    """Anthropic-client met de sleutel uit ANTHROPIC_API_KEY, opgeschoond van plakresten (<>, spaties, quotes)."""
+    sleutel = os.environ.get("ANTHROPIC_API_KEY", "").strip().strip("'\"<> ")
+    if not sleutel.startswith("sk-ant-api"):
+        raise RuntimeError(
+            "ANTHROPIC_API_KEY ontbreekt of is geen API-sleutel (die begint met 'sk-ant-api'). "
+            "Maak er een aan op console.anthropic.com → API Keys; een Claude.ai-abonnement werkt hier niet."
+        )
+    return anthropic.Anthropic(api_key=sleutel)
+
+
 def duid(
     kwartaal: str,
     maand: str,
@@ -55,7 +67,7 @@ def duid(
     client: anthropic.Anthropic | None = None,
     model: str = MODEL,
 ) -> tuple[Duiding, dict[str, int]]:
-    client = client or anthropic.Anthropic()
+    client = client or maak_client()
     invoer = {
         "kwartaal": kwartaal,
         "verwerkte_maand": maand,

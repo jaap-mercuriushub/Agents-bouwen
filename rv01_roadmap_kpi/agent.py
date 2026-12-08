@@ -87,8 +87,13 @@ def voer_uit(
     duiding: dict[str, Any] = {"samenvatting": "", "toelichtingen": [], "vragen_voor_jaap": []}
     tokens = None
     t = time.monotonic()
+    resultaat = None
     if duider is not None:
-        resultaat, tokens = duider(kwartaal, maand, roadmap.overzicht(kwartaal), opmerkingen)
+        try:
+            resultaat, tokens = duider(kwartaal, maand, roadmap.overzicht(kwartaal), opmerkingen)
+        except Exception as e:  # noqa: BLE001 - zonder duiding komen de cijfers toch in de roadmap
+            opmerkingen.append(f"Duiding door Claude mislukt, cijfers wel opgeslagen: {type(e).__name__}: {e}"[:500])
+    if resultaat is not None:
         duiding = resultaat.model_dump()
         roadmap.wis_agentnotities(kwartaal, maand)
         for tl in resultaat.toelichtingen:
@@ -101,7 +106,7 @@ def voer_uit(
     # 4 · Railway: opslaan (Kwik of bestand)
     t = time.monotonic()
     locatie = (
-        opslag.bewaar(roadmap, kwartaal, duiding=duiding if duider is not None else None, bronopmerkingen=opmerkingen)
+        opslag.bewaar(roadmap, kwartaal, duiding=duiding if resultaat is not None else None, bronopmerkingen=opmerkingen)
         if bewaar
         else None
     )
@@ -121,7 +126,7 @@ def voer_uit(
         "wijzigingen": roadmap.wijzigingen,
         "roadmap_markdown": roadmap.als_markdown(kwartaal),
         "roadmap_locatie": locatie,
-        "ai_gebruikt": duider is not None,
+        "ai_gebruikt": resultaat is not None,
         "tokens": tokens,
         # "Doorlooptijd van de lijn gemeten vóór en na":
         "gestart": gestart.isoformat(timespec="seconds"),

@@ -113,3 +113,17 @@ def test_adpage_niet_gekoppeld_geeft_duidelijke_fout():
     http = lambda *a: (409, '{"error": "AdPage is nog niet gekoppeld. Klik in Kwik → Roadmap op \'Koppel AdPage\'."}'.encode())
     with pytest.raises(RoadmapFout, match="Koppel AdPage"):
         KwikOpslag(token=TOKEN, http=http).adpage_toegangstoken()
+
+
+def test_claude_faalt_cijfers_toch_in_kwik():
+    kwik = NepKwik()
+
+    def kapotte_duider(*a):
+        raise RuntimeError("401 Invalid bearer token")
+
+    r = voer_uit(KwikOpslag(token=TOKEN, http=kwik), SHOPS, "2026-10", haal({"evolar.omzet": 30000.0}), kapotte_duider)
+    assert r["status"] == "handwerk_nodig" and not r["ai_gebruikt"]
+    post = kwik.posts[-1]
+    assert next(k for k in post["kpis"] if k["kpi_id"] == "evolar.omzet")["maanden"] == {"2026-10": 30000.0}
+    assert "samenvatting" not in post
+    assert any("Claude mislukt" in o for o in post["bronopmerkingen"])
