@@ -50,7 +50,8 @@ class Duiding(BaseModel):
 
 def maak_client() -> anthropic.Anthropic:
     """Anthropic-client met de sleutel uit ANTHROPIC_API_KEY, opgeschoond van plakresten (<>, spaties, quotes)."""
-    sleutel = os.environ.get("ANTHROPIC_API_KEY", "").strip().strip("'\"<> ")
+    # Ook spaties en regeleinden midden in de sleutel weg (komen mee bij het plakken)
+    sleutel = "".join(os.environ.get("ANTHROPIC_API_KEY", "").split()).strip("'\"<>")
     if not sleutel:
         raise RuntimeError("ANTHROPIC_API_KEY ontbreekt. Maak een API-sleutel aan op console.anthropic.com → API Keys.")
     # Het begin van de sleutel controleren we niet: Anthropic beoordeelt zelf of hij geldig is.
@@ -73,7 +74,22 @@ def duid(
         "kwartaalstand": overzicht["kwartalen"][kwartaal],
         "bronopmerkingen": opmerkingen,
     }
-    antwoord = client.beta.messages.parse(
+    try:
+        antwoord = _vraag_claude(client, model, invoer)
+    except anthropic.AuthenticationError as e:
+        k = str(client.api_key or "")
+        raise RuntimeError(
+            f"Anthropic weigert de sleutel in ANTHROPIC_API_KEY ({k[:11]}…{k[-4:]}, {len(k)} tekens). "
+            "Vergelijk begin, eind en lengte met de sleutel uit de Console, of maak een nieuwe aan."
+        ) from e
+    if antwoord.stop_reason == "refusal" or antwoord.parsed_output is None:
+        raise RuntimeError(f"Claude gaf geen bruikbare duiding (stop_reason={antwoord.stop_reason}).")
+    gebruik = {"input_tokens": antwoord.usage.input_tokens, "output_tokens": antwoord.usage.output_tokens}
+    return antwoord.parsed_output, gebruik
+
+
+def _vraag_claude(client: anthropic.Anthropic, model: str, invoer: dict[str, Any]):
+    return client.beta.messages.parse(
         model=model,
         max_tokens=16000,
         system=SYSTEEM,
@@ -85,7 +101,3 @@ def duid(
         output_format=Duiding,
         messages=[{"role": "user", "content": json.dumps(invoer, ensure_ascii=False)}],
     )
-    if antwoord.stop_reason == "refusal" or antwoord.parsed_output is None:
-        raise RuntimeError(f"Claude gaf geen bruikbare duiding (stop_reason={antwoord.stop_reason}).")
-    gebruik = {"input_tokens": antwoord.usage.input_tokens, "output_tokens": antwoord.usage.output_tokens}
-    return antwoord.parsed_output, gebruik
