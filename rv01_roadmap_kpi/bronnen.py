@@ -16,7 +16,14 @@ import calendar
 import json
 import os
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Awaitable, Callable, Protocol
+
+from .roadmap import maanden_van_kwartaal
+
+# Omzetdoel per kwartaal = omzet van hetzelfde kwartaal vorig jaar + 30% (besluit Jaap, dec 2026).
+DOELGROEI = 1.30
+# Alleen als AdPage vorig jaar op (bijna) elke dag van het kwartaal omzet mat; anders is de basis te laag.
+MIN_DEKKING = 0.9
 
 # Welke KPI's deze bron levert, per funnelfase. Deze sleutels zijn het tweede deel van de
 # roadmap-KPI-id: "<webshop>.<kpi>", bijv. "evolar.omzet".
@@ -139,6 +146,49 @@ async def haal_maand_op(roep: ToolAanroeper, webshops: list[dict[str, Any]], maa
     return uit
 
 
+async def haal_omzet_kwartaal(roep: ToolAanroeper, shop: dict[str, Any], kwartaal: str) -> tuple[float | None, list[str]]:
+    """Omzet (EUR) van één webshop over een heel kwartaal, met dezelfde bron als de maandcijfers.
+
+    Geeft None als AdPage niet op genoeg dagen omzet heeft (tracking nog niet gestart): dan is er
+    geen eerlijke basis voor een doel en zet de agent er geen.
+    """
+    opmerkingen: list[str] = []
+    totaal, dagen, aantal_dagen = 0.0, set(), 0
+    for maand in maanden_van_kwartaal(kwartaal):
+        start, eind = maandperiode(maand)
+        aantal_dagen += int(eind[-2:])
+        r = await roep("get_revenue", {"container_id": shop["container_id"], "start_date": start, "end_date": eind})
+        for x in r.get("rows") or []:
+            if x.get("revenue"):
+                totaal += x["revenue"]
+                dagen.add(x.get("date"))
+        waarschuwingen = list((r.get("fx") or {}).get("warnings") or [])
+        if not waarschuwingen and "⚠" in str(r.get("subtitle", "")):
+            waarschuwingen = [str(r["subtitle"])]
+        opmerkingen += [f"{shop['naam']} omzet {maand}: {w}" for w in waarschuwingen]
+    if len(dagen) < MIN_DEKKING * aantal_dagen:
+        opmerkingen.append(
+            f"{shop['naam']}: AdPage heeft voor {kwartaal} maar op {len(dagen)} van {aantal_dagen} dagen omzet, "
+            "dus geen automatisch omzetdoel. Vul het doel in Kwik in."
+        )
+        return None, opmerkingen
+    return _r(totaal), opmerkingen
+
+
+async def haal_omzet_basis(roep: ToolAanroeper, webshops: list[dict[str, Any]], kwartaal: str) -> tuple[dict[str, float], list[str]]:
+    basis: dict[str, float] = {}
+    opmerkingen: list[str] = []
+    for shop in webshops:
+        try:
+            waarde, opm = await haal_omzet_kwartaal(roep, shop, kwartaal)
+        except Exception as e:  # noqa: BLE001 - zonder basis gewoon geen automatisch doel
+            waarde, opm = None, [f"{shop['naam']}: omzet {kwartaal} niet opgehaald ({e}), geen automatisch omzetdoel."]
+        opmerkingen += opm
+        if waarde:
+            basis[shop["id"]] = waarde
+    return basis, opmerkingen
+
+
 # --------------------------------------------------------------------------- AdPage MCP
 def _lees_resultaat(resultaat: Any) -> dict[str, Any]:
     if getattr(resultaat, "is_error", False):
@@ -154,7 +204,14 @@ def _lees_resultaat(resultaat: Any) -> dict[str, Any]:
             try:
                 k = json.loads(k)
             except json.JSONDecodeError:
-                continue
+                # Soms zet AdPage de query ervoor ("Query Results … Results: 1" en dan de JSON)
+                staart = k[k.rfind("\n{") + 1:] if "\n{" in k else ""
+                try:
+                    k = json.loads(staart) if staart else None
+                except json.JSONDecodeError:
+                    continue
+                if k is None:
+                    continue
         if isinstance(k, dict):
             return k
         if isinstance(k, list):
@@ -165,10 +222,8 @@ def _lees_resultaat(resultaat: Any) -> dict[str, Any]:
 ADPAGE_MCP_URL = "https://mcp.adpage.io/mcp"
 
 
-async def haal_maand_op_via_adpage(
-    webshops: list[dict[str, Any]], maand: str, toegangstoken: str, url: str | None = None
-) -> Maandcijfers:
-    """Verbind met de AdPage MCP-server met een OAuth-toegangstoken (via Kwik) en haal de maand op."""
+async def _via_adpage(toegangstoken: str, werk: Callable[[ToolAanroeper], Awaitable[Any]], url: str | None = None) -> Any:
+    """Verbind met de AdPage MCP-server met een OAuth-toegangstoken (via Kwik) en voer het werk uit."""
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
     from mcp.shared._httpx_utils import create_mcp_http_client
@@ -184,7 +239,13 @@ async def haal_maand_op_via_adpage(
                 async def roep(naam: str, argumenten: dict[str, Any]) -> dict[str, Any]:
                     return _lees_resultaat(await sessie.call_tool(naam, argumenten, read_timeout_seconds=120))
 
-                return await haal_maand_op(roep, webshops, maand)
+                return await werk(roep)
+
+
+async def haal_maand_op_via_adpage(
+    webshops: list[dict[str, Any]], maand: str, toegangstoken: str, url: str | None = None
+) -> Maandcijfers:
+    return await _via_adpage(toegangstoken, lambda roep: haal_maand_op(roep, webshops, maand), url)
 
 
 def _kern(e: BaseException) -> BaseException:
@@ -193,14 +254,14 @@ def _kern(e: BaseException) -> BaseException:
     return e
 
 
-def haal_op(webshops: list[dict[str, Any]], maand: str) -> Maandcijfers:
+def _draai(werk: Callable[[ToolAanroeper], Awaitable[Any]]) -> Any:
     from .opslag import KwikOpslag
 
     # AdPage kent alleen inloggen via de browser. Een beheerder koppelt AdPage één keer in Kwik
     # (Roadmap → Koppel AdPage); Kwik bewaart de toegang en geeft hier een vers toegangstoken.
     toegangstoken = KwikOpslag().adpage_toegangstoken()
     try:
-        return asyncio.run(haal_maand_op_via_adpage(webshops, maand, toegangstoken))
+        return asyncio.run(_via_adpage(toegangstoken, werk))
     except BaseExceptionGroup as groep:
         kern = _kern(groep)
         if "auth" in str(kern).lower():
@@ -208,3 +269,12 @@ def haal_op(webshops: list[dict[str, Any]], maand: str) -> Maandcijfers:
                 f"AdPage weigert de verbinding ({kern}). Koppel AdPage opnieuw in Kwik: Roadmap → Koppel AdPage."
             ) from groep
         raise RuntimeError(f"AdPage niet bereikbaar: {kern}") from groep
+
+
+def haal_op(webshops: list[dict[str, Any]], maand: str) -> Maandcijfers:
+    return _draai(lambda roep: haal_maand_op(roep, webshops, maand))
+
+
+def haal_basis_op(webshops: list[dict[str, Any]], kwartaal: str) -> tuple[dict[str, float], list[str]]:
+    """Omzet per webshop over een heel kwartaal (voor het automatische omzetdoel)."""
+    return _draai(lambda roep: haal_omzet_basis(roep, webshops, kwartaal))

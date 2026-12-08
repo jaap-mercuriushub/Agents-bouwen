@@ -43,13 +43,14 @@ def main(argv: list[str] | None = None) -> int:
             opslag.pad.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(HIER / "data" / "roadmap.voorbeeld.json", opslag.pad)
 
-        from .bronnen import haal_op
+        from .bronnen import haal_basis_op, haal_op
 
         duider = None
         if not args.zonder_ai:
             from .duiding import duid as duider
 
-        resultaat = voer_uit(opslag, webshops, maand, haal=haal_op, duider=duider, bewaar=not args.droog)
+        resultaat = voer_uit(opslag, webshops, maand, haal=haal_op, duider=duider, bewaar=not args.droog,
+                             haal_basis=haal_basis_op)
     except Exception as e:  # noqa: BLE001 - de cronjob moet altijd een leesbaar resultaat achterlaten
         resultaat = {"status": "fout", "maand": maand, "fout": f"{type(e).__name__}: {e}",
                      "trace": traceback.format_exc(limit=5)}

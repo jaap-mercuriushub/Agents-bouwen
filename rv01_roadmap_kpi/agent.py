@@ -19,11 +19,12 @@ import time
 from datetime import date, datetime, timezone
 from typing import Any, Callable
 
-from .bronnen import KPI_SJABLONEN, Maandcijfers
+from .bronnen import DOELGROEI, KPI_SJABLONEN, Maandcijfers
 from .opslag import Opslag
-from .roadmap import RoadmapFout, kwartaal_van_maand, maanden_van_kwartaal
+from .roadmap import RoadmapFout, kwartaal_van_maand, maanden_van_kwartaal, vorig_jaar
 
 Haler = Callable[[list[dict[str, Any]], str], Maandcijfers]
+BasisHaler = Callable[[list[dict[str, Any]], str], tuple[dict[str, float], list[str]]]
 Duider = Callable[..., tuple[Any, dict[str, int]]]
 
 
@@ -45,6 +46,32 @@ def definities_voor(webshops: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return uit
 
 
+def _omzetdoelen(
+    webshops: list[dict[str, Any]], kwartaal: str, kw: dict[str, Any], haal_basis: BasisHaler | None
+) -> tuple[dict[str, float], list[str]]:
+    zonder = [s for s in webshops if s.get("actief", True) and kw["kpis"][f"{s['id']}.omzet"].get("doel") is None]
+    if haal_basis is None or not zonder:
+        return {}, []
+    basiskwartaal = vorig_jaar(kwartaal)
+    try:
+        basis, opmerkingen = haal_basis(zonder, basiskwartaal)
+    except Exception as e:  # noqa: BLE001 - zonder basis geen automatisch doel; de run gaat door
+        return {}, [f"Omzet {basiskwartaal} niet opgehaald, dus geen automatische omzetdoelen: {type(e).__name__}: {e}"[:500]]
+    doelen: dict[str, float] = {}
+    for shop in zonder:
+        waarde = basis.get(shop["id"])
+        if not waarde or waarde <= 0:
+            continue
+        doel = float(round(waarde * DOELGROEI))
+        kw["kpis"][f"{shop['id']}.omzet"]["doel"] = doel
+        doelen[f"{shop['id']}.omzet"] = doel
+        opmerkingen.append(
+            f"{shop['naam']}: omzetdoel {kwartaal} automatisch gezet op € {doel:,.0f} "
+            f"(omzet {basiskwartaal} € {waarde:,.0f} + {round((DOELGROEI - 1) * 100)}%).".replace(",", ".")
+        )
+    return doelen, opmerkingen
+
+
 def voer_uit(
     opslag: Opslag,
     webshops: list[dict[str, Any]],
@@ -52,6 +79,7 @@ def voer_uit(
     haal: Haler,
     duider: Duider | None,
     bewaar: bool = True,
+    haal_basis: BasisHaler | None = None,
 ) -> dict[str, Any]:
     gestart = datetime.now(timezone.utc)
     t0 = time.monotonic()
@@ -62,6 +90,15 @@ def voer_uit(
     actieve_defs = definities_voor(webshops)
     actieve_ids = {d["id"] for d in actieve_defs}
     nieuwe_kpis = [d["id"] for d in actieve_defs if roadmap.zorg_voor_definitie(d)]
+    kw = roadmap.kwartaal(kwartaal, maak_aan=True)
+    for kpi_id in sorted(actieve_ids):
+        kw["kpis"].setdefault(kpi_id, {"doel": None, "maanden": {}})
+
+    # 0 · Railway: leeg omzetdoel = omzet van hetzelfde kwartaal vorig jaar + 30%.
+    # Een doel dat het team heeft ingevuld wordt nooit overschreven.
+    t = time.monotonic()
+    nieuwe_doelen, doelopmerkingen = _omzetdoelen(webshops, kwartaal, kw, haal_basis)
+    stappen["0_doelen_s"] = round(time.monotonic() - t, 1)
 
     # 1 · Railway: cijfers ophalen
     t = time.monotonic()
@@ -70,15 +107,12 @@ def voer_uit(
 
     # 2 · Railway: in de roadmap zetten en doorrekenen
     t = time.monotonic()
-    opmerkingen = list(cijfers.opmerkingen)
+    opmerkingen = list(cijfers.opmerkingen) + doelopmerkingen
     for kpi_id, waarde in sorted(cijfers.waarden.items()):
         try:
             roadmap.zet_maandwaarde(kpi_id, maand, waarde, bron="adpage", overschrijf=True)
         except RoadmapFout as e:
             opmerkingen.append(str(e))
-    kw = roadmap.kwartaal(kwartaal, maak_aan=True)
-    for kpi_id in sorted(actieve_ids):
-        kw["kpis"].setdefault(kpi_id, {"doel": None, "maanden": {}})
     roadmap.herbereken_kwartaal(kwartaal)
     zonder_doel = sorted(k for k, e in kw["kpis"].items() if k in actieve_ids and e.get("doel") is None)
     stappen["2_rekenen_s"] = round(time.monotonic() - t, 1)
@@ -106,7 +140,8 @@ def voer_uit(
     # 4 · Railway: opslaan (Kwik of bestand)
     t = time.monotonic()
     locatie = (
-        opslag.bewaar(roadmap, kwartaal, duiding=duiding if resultaat is not None else None, bronopmerkingen=opmerkingen)
+        opslag.bewaar(roadmap, kwartaal, duiding=duiding if resultaat is not None else None,
+                      bronopmerkingen=opmerkingen, doelen=nieuwe_doelen)
         if bewaar
         else None
     )
@@ -122,6 +157,7 @@ def voer_uit(
         "bronopmerkingen": opmerkingen,
         "kpis_zonder_doel": zonder_doel,
         "nieuwe_kpi_definities": nieuwe_kpis,
+        "nieuwe_doelen": nieuwe_doelen,
         **duiding,
         "wijzigingen": roadmap.wijzigingen,
         "roadmap_markdown": roadmap.als_markdown(kwartaal),

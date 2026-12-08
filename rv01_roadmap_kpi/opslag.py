@@ -28,6 +28,7 @@ class Opslag(Protocol):
         kwartaal: str,
         duiding: dict[str, Any] | None = None,
         bronopmerkingen: list[str] | None = None,
+        doelen: dict[str, float] | None = None,
     ) -> str: ...
 
 
@@ -38,8 +39,8 @@ class BestandOpslag:
     def laad(self) -> Roadmap:
         return Roadmap.laad(self.pad)
 
-    def bewaar(self, roadmap: Roadmap, kwartaal: str, duiding=None, bronopmerkingen=None) -> str:
-        roadmap.bewaar(self.pad)
+    def bewaar(self, roadmap: Roadmap, kwartaal: str, duiding=None, bronopmerkingen=None, doelen=None) -> str:
+        roadmap.bewaar(self.pad)  # automatische doelen staan al in de roadmap zelf
         md = self.pad.with_name(f"roadmap-{kwartaal}.md")
         md.write_text(roadmap.als_markdown(kwartaal), encoding="utf-8")
         return str(self.pad)
@@ -111,7 +112,7 @@ class KwikOpslag:
             rm.valideer()
         return rm
 
-    def bewaar(self, roadmap: Roadmap, kwartaal: str, duiding=None, bronopmerkingen=None) -> str:
+    def bewaar(self, roadmap: Roadmap, kwartaal: str, duiding=None, bronopmerkingen=None, doelen=None) -> str:
         roadmap.herbereken_kwartaal(kwartaal)
         kw = roadmap.kwartaal(kwartaal)
         volgorde = {d["id"]: i for i, d in enumerate(roadmap.data["kpi_definities"])}
@@ -136,6 +137,8 @@ class KwikOpslag:
             "notities": [{"kpi_id": n.get("kpi_id"), "maand": n.get("maand"), "tekst": n["tekst"]}
                          for n in kw.get("notities", [])],
         }
+        if doelen:  # Kwik zet ze alleen bij KPI's waar nog geen doel staat
+            body["doelen"] = {k: float(v) for k, v in doelen.items()}
         if bronopmerkingen is not None:
             body["bronopmerkingen"] = list(bronopmerkingen)
         if duiding is not None:  # zonder Claude blijft de vorige duiding in Kwik staan

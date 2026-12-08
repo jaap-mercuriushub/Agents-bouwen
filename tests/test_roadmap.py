@@ -117,7 +117,7 @@ def test_volledige_run_zonder_ai(opslag):
     opgeslagen = json.loads(opslag.pad.read_text("utf-8"))
     assert opgeslagen["kwartalen"]["2026-Q4"]["kpis"]["evolar.omzet"]["maanden"]["2026-11"] == 120000.0
     assert (opslag.pad.parent / "roadmap-2026-Q4.md").exists()
-    assert set(res["doorlooptijd_per_handeling_s"]) == {"1_ophalen_s", "2_rekenen_s", "3_duiden_s", "4_opslaan_s"}
+    assert set(res["doorlooptijd_per_handeling_s"]) == {"0_doelen_s", "1_ophalen_s", "2_rekenen_s", "3_duiden_s", "4_opslaan_s"}
 
 
 def test_run_met_duiding_vervangt_eigen_notities_bij_herhaling(opslag):
@@ -141,3 +141,23 @@ def test_nieuwe_webshop_krijgt_automatisch_definities(opslag):
     res = voer_uit(opslag, shops, "2026-11", haal=_haal, duider=None, bewaar=False)
     assert "nieuw.omzet" in res["nieuwe_kpi_definities"]
     assert len(definities_voor(shops)) == 50
+
+
+def test_omzet_kwartaal_alleen_bij_volledige_historie():
+    from rv01_roadmap_kpi.bronnen import haal_omzet_basis
+
+    def dagen(maand, n, bedrag=100.0):
+        return {"rows": [{"date": f"{maand}-{d:02d}", "revenue": bedrag} for d in range(1, n + 1)]}
+
+    async def volledig(naam, arg):
+        m = arg["start_date"][:7]
+        return dagen(m, int(arg["end_date"][-2:]))
+
+    async def half(naam, arg):
+        m = arg["start_date"][:7]
+        return dagen(m, 10) if m != "2026-04" else {"rows": []}
+
+    basis, opm = asyncio.run(haal_omzet_basis(volledig, [GLG], "2025-Q4"))
+    assert basis == {GLG["id"]: 9200.0} and opm == []
+    basis, opm = asyncio.run(haal_omzet_basis(half, [GLG], "2026-Q2"))
+    assert basis == {} and "geen automatisch omzetdoel" in opm[0]

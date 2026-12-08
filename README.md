@@ -77,6 +77,13 @@ edge function staan sinds 4 december 2026 live):
   en status, plus de samenvatting, de vragen voor Jaap en de bronopmerkingen van de agent.
 - **Het doel vul je in Kwik in** (team en beheerders, inline in de tabel). Stand en status rekenen
   in Kwik meteen mee; de agent leest het doel bij de volgende run en schrijft het nooit over.
+- **Automatisch omzetdoel:** staat er bij omzet nog geen doel, dan zet de agent het op de omzet van
+  hetzelfde kwartaal vorig jaar + 30% (`DOELGROEI` in `bronnen.py`). Dat gebeurt alleen als AdPage
+  vorig jaar op minstens 90% van de dagen omzet mat. AdPage meet pas sinds half mei 2026, dus dit
+  werkt automatisch vanaf 2027-Q3. Daarvoor komt het doel uit Magento (Q4 2026: Q4 2025 + 30%, zie
+  hieronder) of vult het team het in. De andere KPI's krijgen geen automatisch doel.
+  Doelen Q4 2026 (Magento Q4 2025, niet-geannuleerde orders incl. btw, in EUR, + 30%):
+  Gloeilampgoedkoop € 3.701.734, Evolar € 423.738, Meerdanlicht € 430.436, Isenvi € 169.821.
 - De agent leest en schrijft via de edge function `kwik-roadmap` met header `x-kwik-token`.
   Het token staat in Kwik in de tabel `kwik_private`, key `roadmap_token` (aangemaakt door migratie
   `027_roadmap.sql`). Zet het in Railway als `KWIK_ROADMAP_TOKEN`, met `OPSLAG=kwik`.

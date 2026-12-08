@@ -43,6 +43,13 @@ def maanden_van_kwartaal(kwartaal: str) -> list[str]:
     return [f"{jaar}-{mnd:02d}" for mnd in range(3 * q - 2, 3 * q + 1)]
 
 
+def vorig_jaar(kwartaal: str) -> str:
+    """Hetzelfde kwartaal een jaar eerder: 2027-Q1 -> 2026-Q1."""
+    maanden_van_kwartaal(kwartaal)
+    jaar, q = kwartaal.split("-")
+    return f"{int(jaar) - 1}-{q}"
+
+
 @dataclass
 class Drempels:
     """Wanneer is een KPI op koers / vraagt hij aandacht / loopt hij achter."""
