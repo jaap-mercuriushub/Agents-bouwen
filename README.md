@@ -80,6 +80,13 @@ edge function staan sinds 4 december 2026 live):
   hieronder) of vult het team het in. De andere KPI's krijgen geen automatisch doel.
   Doelen Q4 2026 (Magento Q4 2025, niet-geannuleerde orders incl. btw, in EUR, + 30%):
   Gloeilampgoedkoop € 3.701.734, Evolar € 423.738, Meerdanlicht € 430.436, Isenvi € 169.821.
+- **Mailomzet (Mailcampaigns):** omzet van bestellingen die Mailcampaigns aan een mailing toeschrijft
+  (incl. btw), per webshop. Eén Mailcampaigns-account per webshop (`mailcampaigns.account_id` in
+  `config/webshops.json`); een beheerder koppelt elk account één keer in Kwik (Roadmap → Koppel
+  Mailcampaigns). Het doel volgt dezelfde regel: hetzelfde kwartaal vorig jaar + 30%. Geeft
+  Mailcampaigns voor een drukke periode geen bedrag, dan vraagt de agent die periode in kleinere
+  stukken op, tot op de dag; wat dan nog ontbreekt staat als opmerking in Kwik.
+  Q4 2026 Gloeilampgoedkoop: basis Q4 2025 € 185.472 (mist BE op 18-11 en NL/DE/FR op 24-11), doel € 241.114.
 - De agent leest en schrijft via de edge function `kwik-roadmap` met header `x-kwik-token`.
   Het token staat in Kwik in de tabel `kwik_private`, key `roadmap_token` (aangemaakt door migratie
   `027_roadmap.sql`). Zet het in Railway als `KWIK_ROADMAP_TOKEN`, met `OPSLAG=kwik`.

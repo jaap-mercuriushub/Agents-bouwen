@@ -62,7 +62,7 @@ def test_eerste_run_maakt_kpis_en_duiding_in_kwik():
     assert r["roadmap_locatie"].startswith("kwik:2026-Q4")
     post = kwik.posts[-1]
     assert post["kwartaal"] == "2026-Q4" and post["laatste_maand"] == "2026-10"
-    assert len(post["kpis"]) == 8 and all(k["webshop"] == "Evolar" for k in post["kpis"])
+    assert len(post["kpis"]) == 9 and all(k["webshop"] == "Evolar" for k in post["kpis"])
     assert "doel" not in post["kpis"][0]
     omzet = next(k for k in post["kpis"] if k["kpi_id"] == "evolar.omzet")
     assert omzet["maanden"] == {"2026-10": 30000.0} and omzet["status"] == "geen_doel"
@@ -141,7 +141,7 @@ def test_leeg_omzetdoel_wordt_vorig_jaar_plus_30_procent():
         gevraagd.append((tuple(s["id"] for s in shops), kwartaal))
         return {"evolar": 100000.0}, []
 
-    r = voer_uit(KwikOpslag(token=TOKEN, http=kwik), SHOPS, "2027-01", haal({"evolar.omzet": 40000.0}), None, haal_basis=basis)
+    r = voer_uit(KwikOpslag(token=TOKEN, http=kwik), SHOPS, "2027-01", haal({"evolar.omzet": 40000.0}), None, basishalers={"omzet": basis})
     assert gevraagd == [(("evolar",), "2026-Q1")]
     assert r["nieuwe_doelen"] == {"evolar.omzet": 130000.0}
     assert kwik.posts[-1]["doelen"] == {"evolar.omzet": 130000.0}
@@ -150,17 +150,17 @@ def test_leeg_omzetdoel_wordt_vorig_jaar_plus_30_procent():
     assert any("+ 30%" in o for o in r["bronopmerkingen"])
 
     # Volgende maand staat het doel er al: geen nieuwe basis ophalen
-    voer_uit(KwikOpslag(token=TOKEN, http=kwik), SHOPS, "2027-02", haal({"evolar.omzet": 41000.0}), None, haal_basis=basis)
+    voer_uit(KwikOpslag(token=TOKEN, http=kwik), SHOPS, "2027-02", haal({"evolar.omzet": 41000.0}), None, basishalers={"omzet": basis})
     assert len(gevraagd) == 1
 
 
 def test_doel_van_team_blijft_en_geen_basis_zonder_volledige_historie():
     kwik = NepKwik()
     voer_uit(KwikOpslag(token=TOKEN, http=kwik), SHOPS, "2027-01", haal({"evolar.omzet": 40000.0}), None,
-             haal_basis=lambda s, k: ({}, ["Evolar: AdPage heeft voor 2026-Q1 maar op 0 van 90 dagen omzet"]))
+             basishalers={"omzet": lambda s, k: ({}, ["Evolar: AdPage heeft voor 2026-Q1 maar op 0 van 90 dagen omzet"])})
     assert kwik.kpis[("2027-Q1", "evolar.omzet")]["doel"] is None
     kwik.kpis[("2027-Q1", "evolar.omzet")]["doel"] = 99999.0
     r = voer_uit(KwikOpslag(token=TOKEN, http=kwik), SHOPS, "2027-02", haal({"evolar.omzet": 41000.0}), None,
-                 haal_basis=lambda s, k: pytest.fail("niet nodig: het team heeft een doel gezet"))
+                 basishalers={"omzet": lambda s, k: pytest.fail("niet nodig: het team heeft een doel gezet")})
     assert kwik.kpis[("2027-Q1", "evolar.omzet")]["doel"] == 99999.0
     assert r["nieuwe_doelen"] == {}

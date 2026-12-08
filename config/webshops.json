@@ -1,9 +1,35 @@
 {
-  "_toelichting": "Webshops waarvoor de agent elke maand de KPI's ophaalt. container_id = AdPage-container (data.adpage.io). Zet actief op false om een shop over te slaan.",
+  "_toelichting": "Webshops waarvoor de agent elke maand de KPI's ophaalt. container_id = AdPage-container (data.adpage.io). Zet actief op false om een shop over te slaan. mailcampaigns.account_id = het Mailcampaigns-account van de webshop (mailomzet); zonder_stores = winkels in dat account die er niet bij horen.",
   "webshops": [
-    {"id": "gloeilampgoedkoop", "naam": "Gloeilampgoedkoop", "container_id": "782c45c5-9a57-4d9f-a00e-d61700123f80", "actief": true},
-    {"id": "evolar", "naam": "Evolar", "container_id": "e16c12e6-ef7a-479e-9f53-e192efb79f68", "actief": true},
-    {"id": "meerdanlicht", "naam": "Meerdanlicht", "container_id": "e9268fb6-cdb9-4923-a1a0-7b828fda09da", "actief": true},
-    {"id": "isenvi", "naam": "Isenvi", "container_id": "8548f995-709c-4ae3-92e9-ceb9e39f77a6", "actief": true}
+    {
+      "id": "gloeilampgoedkoop",
+      "naam": "Gloeilampgoedkoop",
+      "container_id": "782c45c5-9a57-4d9f-a00e-d61700123f80",
+      "actief": true,
+      "mailcampaigns": {
+        "account_id": 1932,
+        "zonder_stores": [
+          6078
+        ]
+      }
+    },
+    {
+      "id": "evolar",
+      "naam": "Evolar",
+      "container_id": "e16c12e6-ef7a-479e-9f53-e192efb79f68",
+      "actief": true
+    },
+    {
+      "id": "meerdanlicht",
+      "naam": "Meerdanlicht",
+      "container_id": "e9268fb6-cdb9-4923-a1a0-7b828fda09da",
+      "actief": true
+    },
+    {
+      "id": "isenvi",
+      "naam": "Isenvi",
+      "container_id": "8548f995-709c-4ae3-92e9-ceb9e39f77a6",
+      "actief": true
+    }
   ]
 }

@@ -88,6 +88,10 @@ class KwikOpslag:
         """Een geldig AdPage-toegangstoken; Kwik ververst het zo nodig met de bewaarde koppeling."""
         return self._vraag("GET", query="/adpage/token")["access_token"]
 
+    def mailcampaigns_tokens(self) -> list[dict[str, Any]]:
+        """Toegangstokens van alle in Kwik gekoppelde Mailcampaigns-accounts (zo nodig ververst)."""
+        return list(self._vraag("GET", query="/mailcampaigns/tokens").get("koppelingen") or [])
+
     def laad(self) -> Roadmap:
         antwoord = self._vraag("GET")
         defs: dict[str, dict[str, Any]] = {}

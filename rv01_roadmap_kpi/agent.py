@@ -46,28 +46,29 @@ def definities_voor(webshops: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return uit
 
 
-def _omzetdoelen(
-    webshops: list[dict[str, Any]], kwartaal: str, kw: dict[str, Any], haal_basis: BasisHaler | None
+def _groeidoelen(
+    kpi: str, webshops: list[dict[str, Any]], kwartaal: str, kw: dict[str, Any], haal_basis: BasisHaler
 ) -> tuple[dict[str, float], list[str]]:
-    zonder = [s for s in webshops if s.get("actief", True) and kw["kpis"][f"{s['id']}.omzet"].get("doel") is None]
-    if haal_basis is None or not zonder:
+    zonder = [s for s in webshops if s.get("actief", True) and f"{s['id']}.{kpi}" in kw["kpis"]
+              and kw["kpis"][f"{s['id']}.{kpi}"].get("doel") is None]
+    if not zonder:
         return {}, []
     basiskwartaal = vorig_jaar(kwartaal)
     try:
         basis, opmerkingen = haal_basis(zonder, basiskwartaal)
     except Exception as e:  # noqa: BLE001 - zonder basis geen automatisch doel; de run gaat door
-        return {}, [f"Omzet {basiskwartaal} niet opgehaald, dus geen automatische omzetdoelen: {type(e).__name__}: {e}"[:500]]
+        return {}, [f"{kpi} {basiskwartaal} niet opgehaald, dus geen automatische {kpi}doelen: {type(e).__name__}: {e}"[:500]]
     doelen: dict[str, float] = {}
     for shop in zonder:
         waarde = basis.get(shop["id"])
         if not waarde or waarde <= 0:
             continue
         doel = float(round(waarde * DOELGROEI))
-        kw["kpis"][f"{shop['id']}.omzet"]["doel"] = doel
-        doelen[f"{shop['id']}.omzet"] = doel
+        kw["kpis"][f"{shop['id']}.{kpi}"]["doel"] = doel
+        doelen[f"{shop['id']}.{kpi}"] = doel
         opmerkingen.append(
-            f"{shop['naam']}: omzetdoel {kwartaal} automatisch gezet op € {doel:,.0f} "
-            f"(omzet {basiskwartaal} € {waarde:,.0f} + {round((DOELGROEI - 1) * 100)}%).".replace(",", ".")
+            f"{shop['naam']}: {kpi}doel {kwartaal} automatisch gezet op € {doel:,.0f} "
+            f"({kpi} {basiskwartaal} € {waarde:,.0f} + {round((DOELGROEI - 1) * 100)}%).".replace(",", ".")
         )
     return doelen, opmerkingen
 
@@ -79,7 +80,7 @@ def voer_uit(
     haal: Haler,
     duider: Duider | None,
     bewaar: bool = True,
-    haal_basis: BasisHaler | None = None,
+    basishalers: dict[str, BasisHaler] | None = None,
 ) -> dict[str, Any]:
     gestart = datetime.now(timezone.utc)
     t0 = time.monotonic()
@@ -98,10 +99,15 @@ def voer_uit(
     for kpi_id in sorted(actieve_ids):
         kw["kpis"].setdefault(kpi_id, {"doel": None, "maanden": {}})
 
-    # 0 · Railway: leeg omzetdoel = omzet van hetzelfde kwartaal vorig jaar + 30%.
+    # 0 · Railway: leeg omzet- of mailomzetdoel = hetzelfde kwartaal vorig jaar + 30%.
     # Een doel dat het team heeft ingevuld wordt nooit overschreven.
     t = time.monotonic()
-    nieuwe_doelen, doelopmerkingen = _omzetdoelen(webshops, kwartaal, kw, haal_basis)
+    nieuwe_doelen: dict[str, float] = {}
+    doelopmerkingen: list[str] = []
+    for kpi, haal_basis in (basishalers or {}).items():
+        d, o = _groeidoelen(kpi, webshops, kwartaal, kw, haal_basis)
+        nieuwe_doelen.update(d)
+        doelopmerkingen += o
     stappen["0_doelen_s"] = round(time.monotonic() - t, 1)
 
     # 1 · Railway: cijfers ophalen

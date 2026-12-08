@@ -137,7 +137,7 @@ def test_nieuwe_webshop_krijgt_automatisch_definities(opslag):
     shops = WEBSHOPS + [{"id": "nieuw", "naam": "Nieuw", "container_id": "x", "actief": True}]
     res = voer_uit(opslag, shops, "2026-11", haal=_haal, duider=None, bewaar=False)
     assert "nieuw.omzet" in res["nieuwe_kpi_definities"]
-    assert len(definities_voor(shops)) == 40
+    assert len(definities_voor(shops)) == 45
 
 
 def test_omzet_kwartaal_alleen_bij_volledige_historie():
@@ -168,3 +168,33 @@ def test_google_ads_kpis_verdwijnen_uit_lopend_kwartaal(opslag):
     rm.bewaar()
     res = voer_uit(opslag, WEBSHOPS, "2026-11", haal=_haal, duider=None)
     assert "evolar.roas" not in opslag.laad().kwartaal("2026-Q4")["kpis"]
+
+
+def test_mailomzet_splitst_drukke_periodes_en_meldt_wat_ontbreekt():
+    from datetime import date
+
+    from rv01_roadmap_kpi.bronnen import Maandcijfers
+    from rv01_roadmap_kpi.mail import haal_mailbasis, haal_mailmaand
+
+    # Winkel 1 geeft over meer dan 2 dagen geen bedrag (te druk); 2025-11-24 lukt nooit. Winkel 9 hoort er niet bij.
+    async def roep(naam, arg):
+        assert naam == "mailcampaigns_get_commerce_report"
+        van, tot = date.fromisoformat(arg["from"]), date.fromisoformat(arg["to"])
+        dagen = (tot - van).days + 1
+        w1 = ({"store_id": 1, "available": True, "revenue_decimal": f"{10 * dagen:.2f}"}
+              if dagen <= 2 and not (van <= date(2025, 11, 24) <= tot)
+              else {"store_id": 1, "available": False, "revenue_decimal": None})
+        return {"result": {"account_id": 1932, "commerce": {"revenue_by_webshop": [
+            w1, {"store_id": 2, "available": True, "revenue_decimal": f"{dagen:.2f}"},
+            {"store_id": 9, "available": True, "revenue_decimal": "999.00"}]}}}
+
+    shops = [{"id": "glg", "naam": "GLG", "mailcampaigns": {"account_id": 1932, "zonder_stores": [9]}},
+             {"id": "ev", "naam": "Evolar"}]
+    uit = Maandcijfers(maand="2025-11")
+    asyncio.run(haal_mailmaand([roep], shops, "2025-11", uit))
+    assert uit.waarden == {"glg.mailomzet": 29 * 10 + 30}  # 29 dagen winkel 1 + 30 dagen winkel 2
+    assert any("2025-11-24" in o and "iets te laag" in o for o in uit.opmerkingen)
+    assert any(o.startswith("Evolar: geen Mailcampaigns-account") for o in uit.opmerkingen)
+
+    basis, opm = asyncio.run(haal_mailbasis([roep], shops, "2025-Q4"))
+    assert basis == {"glg": (91 * 10) + 92} and any("mist 1 dag" in o for o in opm)

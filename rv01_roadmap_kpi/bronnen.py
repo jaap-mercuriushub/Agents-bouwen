@@ -36,6 +36,7 @@ KPI_SJABLONEN: list[dict[str, Any]] = [
     {"kpi": "conversieratio", "naam": "Conversieratio", "funnelfase": "conversie", "eenheid": "%", "aggregatie": "gemiddelde", "richting": "hoger_is_beter"},
     {"kpi": "transacties", "naam": "Transacties", "funnelfase": "conversie", "eenheid": "", "aggregatie": "som", "richting": "hoger_is_beter"},
     {"kpi": "omzet", "naam": "Omzet", "funnelfase": "conversie", "eenheid": "EUR", "aggregatie": "som", "richting": "hoger_is_beter"},
+    {"kpi": "mailomzet", "naam": "Mailomzet (Mailcampaigns)", "funnelfase": "retentie", "eenheid": "EUR", "aggregatie": "som", "richting": "hoger_is_beter"},
     {"kpi": "gem_orderwaarde", "naam": "Gemiddelde orderwaarde", "funnelfase": "conversie", "eenheid": "EUR", "aggregatie": "gemiddelde", "richting": "hoger_is_beter"},
 ]
 
@@ -199,12 +200,16 @@ ADPAGE_MCP_URL = "https://mcp.adpage.io/mcp"
 
 async def _via_adpage(toegangstoken: str, werk: Callable[[ToolAanroeper], Awaitable[Any]], url: str | None = None) -> Any:
     """Verbind met de AdPage MCP-server met een OAuth-toegangstoken (via Kwik) en voer het werk uit."""
+    return await _via_mcp(url or os.environ.get("ADPAGE_MCP_URL") or ADPAGE_MCP_URL, toegangstoken, werk)
+
+
+async def _via_mcp(url: str, toegangstoken: str, werk: Callable[[ToolAanroeper], Awaitable[Any]]) -> Any:
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
     from mcp.shared._httpx_utils import create_mcp_http_client
 
     # <, >, spaties en aanhalingstekens horen nooit in de URL (komen mee bij het plakken in Railway)
-    url = "".join(c for c in (url or os.environ.get("ADPAGE_MCP_URL") or ADPAGE_MCP_URL) if c not in "<> '\"\n\r\t")
+    url = "".join(c for c in url if c not in "<> '\"\n\r\t")
     url = url.split("?")[0]  # een oud ?token=… doet niets meer: AdPage werkt alleen met OAuth
     async with create_mcp_http_client(headers={"Authorization": f"Bearer {toegangstoken}"}) as http:
         async with streamable_http_client(url, http_client=http) as (lees, schrijf):
@@ -253,3 +258,69 @@ def haal_op(webshops: list[dict[str, Any]], maand: str) -> Maandcijfers:
 def haal_basis_op(webshops: list[dict[str, Any]], kwartaal: str) -> tuple[dict[str, float], list[str]]:
     """Omzet per webshop over een heel kwartaal (voor het automatische omzetdoel)."""
     return _draai(lambda roep: haal_omzet_basis(roep, webshops, kwartaal))
+
+
+# --------------------------------------------------------------------------- Mailcampaigns
+def _mailsessies(werk: Callable[[list[ToolAanroeper]], Awaitable[Any]]) -> Any:
+    """Open een MCP-sessie per gekoppeld Mailcampaigns-account (tokens via Kwik) en voer het werk uit."""
+    from contextlib import AsyncExitStack
+
+    from mcp import ClientSession
+    from mcp.client.streamable_http import streamable_http_client
+    from mcp.shared._httpx_utils import create_mcp_http_client
+
+    from .mail import MC_MCP_URL
+    from .opslag import KwikOpslag
+
+    koppelingen = KwikOpslag().mailcampaigns_tokens()
+    fouten = [f"Mailcampaigns-koppeling {k.get('id')}: {k['fout']}. Koppel het account opnieuw in Kwik." for k in koppelingen if k.get("fout")]
+
+    async def run() -> Any:
+        async with AsyncExitStack() as stapel:
+            sessies: list[ToolAanroeper] = []
+            for k in koppelingen:
+                if not k.get("access_token"):
+                    continue
+                http = await stapel.enter_async_context(create_mcp_http_client(headers={"Authorization": f"Bearer {k['access_token']}"}))
+                lees, schrijf = await stapel.enter_async_context(streamable_http_client(MC_MCP_URL, http_client=http))
+                sessie = await stapel.enter_async_context(ClientSession(lees, schrijf))
+                await sessie.initialize()
+
+                async def roep(naam: str, argumenten: dict[str, Any], _s=sessie) -> dict[str, Any]:
+                    return _lees_resultaat(await _s.call_tool(naam, argumenten, read_timeout_seconds=120))
+
+                sessies.append(roep)
+            return await werk(sessies)
+
+    try:
+        return asyncio.run(run()), fouten
+    except BaseExceptionGroup as groep:
+        raise RuntimeError(f"Mailcampaigns niet bereikbaar: {_kern(groep)}") from groep
+
+
+def haal_mail_op(webshops: list[dict[str, Any]], maand: str) -> Maandcijfers:
+    from .mail import haal_mailmaand
+
+    uit = Maandcijfers(maand=maand)
+    _, fouten = _mailsessies(lambda sessies: haal_mailmaand(sessies, webshops, maand, uit))
+    uit.opmerkingen += fouten
+    return uit
+
+
+def haal_mailbasis_op(webshops: list[dict[str, Any]], kwartaal: str) -> tuple[dict[str, float], list[str]]:
+    from .mail import haal_mailbasis
+
+    (basis, opmerkingen), fouten = _mailsessies(lambda sessies: haal_mailbasis(sessies, webshops, kwartaal))
+    return basis, opmerkingen + fouten
+
+
+def haal_alles(webshops: list[dict[str, Any]], maand: str) -> Maandcijfers:
+    """AdPage (funnel, omzet, Search Console) plus Mailcampaigns (mailomzet)."""
+    uit = haal_op(webshops, maand)
+    try:
+        mail = haal_mail_op(webshops, maand)
+        uit.waarden.update(mail.waarden)
+        uit.opmerkingen += mail.opmerkingen
+    except Exception as e:  # noqa: BLE001 - zonder mailomzet gaan de andere cijfers gewoon door
+        uit.opmerkingen.append(f"Mailomzet niet opgehaald: {type(e).__name__}: {e}"[:500])
+    return uit
