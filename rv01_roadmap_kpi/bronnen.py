@@ -265,7 +265,7 @@ def haal_basis_op(webshops: list[dict[str, Any]], kwartaal: str) -> tuple[dict[s
 def mail_headers(webshops: list[dict[str, Any]], env: dict[str, str] | None = None) -> list[dict[str, str]]:
     """Inlogheaders per Mailcampaigns-account uit de omgeving (Railway-variabelen).
 
-    MAILCAMPAIGNS_<ID> = de Bearer-waarde (mc1.…, ook een beperkte alleen-lezen MCP-sleutel), of
+    MAILCAMPAIGNS_<ID> = een beperkte MCP-sleutel (mc2.…, verloopt na 90 dagen) of de Bearer-waarde mc1.…, of
     MAILCAMPAIGNS_<ID>_KEY + MAILCAMPAIGNS_<ID>_TOKEN = de API key en API token van het account.
     """
     env = os.environ if env is None else env

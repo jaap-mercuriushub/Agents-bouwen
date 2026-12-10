@@ -85,9 +85,9 @@ edge function staan sinds 4 december 2026 live):
   `config/webshops.json`: Gloeilampgoedkoop 1932 zonder VeryFire-store 6078, Evolar 2666,
   Meerdanlicht 2663, Isenvi 2669). De sleutel per account staat in Railway:
   `MAILCAMPAIGNS_GLOEILAMPGOEDKOOP`, `MAILCAMPAIGNS_EVOLAR`, `MAILCAMPAIGNS_MEERDANLICHT`,
-  `MAILCAMPAIGNS_ISENVI` = een alleen-lezen MCP-sleutel (Bearer `mc1.…`, Manager → Support → MCP for
-  AI Agents). Kan ook met `…_KEY` + `…_TOKEN` (API key en token van het account), maar die geven
-  volledige accounttoegang. Het rapport splitst de omzet zelf per winkel (store_id). Het doel volgt dezelfde regel: hetzelfde kwartaal vorig jaar + 30%. Geeft
+  `MAILCAMPAIGNS_ISENVI` = een beperkte alleen-lezen MCP-sleutel `mc2.…` (Manager → bedrijf kiezen → REST API v2.0 →
+  MCP-verbinding → MCP-sleutels; verloopt na 90 dagen, dan vernieuwen) of de `mc1.…`-waarde uit
+  "Kopieer Bearer" (verloopt niet, maar volledige API-rechten). Kan ook met `…_KEY` + `…_TOKEN`. Het rapport splitst de omzet zelf per winkel (store_id). Het doel volgt dezelfde regel: hetzelfde kwartaal vorig jaar + 30%. Geeft
   Mailcampaigns voor een drukke periode geen bedrag, dan vraagt de agent die periode in kleinere
   stukken op, tot op de dag; wat dan nog ontbreekt staat als opmerking in Kwik.
   Q4 2026 Gloeilampgoedkoop: basis Q4 2025 € 185.472 (mist BE op 18-11 en NL/DE/FR op 24-11), doel € 241.114.
