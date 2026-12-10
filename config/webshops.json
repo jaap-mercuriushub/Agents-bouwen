@@ -1,5 +1,5 @@
 {
-  "_toelichting": "Webshops waarvoor de agent elke maand de KPI's ophaalt. container_id = AdPage-container (data.adpage.io). Zet actief op false om een shop over te slaan. mailcampaigns.account_id = het Mailcampaigns-account van de webshop (mailomzet); zonder_stores = winkels in dat account die er niet bij horen.",
+  "_toelichting": "Webshops waarvoor de agent elke maand de KPI's ophaalt. container_id = AdPage-container (data.adpage.io). Zet actief op false om een shop over te slaan. mailcampaigns.account_id = het Mailcampaigns-account van de webshop (mailomzet); zonder_stores = winkels in dat account die er niet bij horen. De sleutel per account staat in Railway: MAILCAMPAIGNS_<ID> (Bearer-waarde mc1.…) of MAILCAMPAIGNS_<ID>_KEY + MAILCAMPAIGNS_<ID>_TOKEN, met <ID> = id in hoofdletters.",
   "webshops": [
     {
       "id": "gloeilampgoedkoop",
@@ -17,19 +17,28 @@
       "id": "evolar",
       "naam": "Evolar",
       "container_id": "e16c12e6-ef7a-479e-9f53-e192efb79f68",
-      "actief": true
+      "actief": true,
+      "mailcampaigns": {
+        "account_id": 2666
+      }
     },
     {
       "id": "meerdanlicht",
       "naam": "Meerdanlicht",
       "container_id": "e9268fb6-cdb9-4923-a1a0-7b828fda09da",
-      "actief": true
+      "actief": true,
+      "mailcampaigns": {
+        "account_id": 2663
+      }
     },
     {
       "id": "isenvi",
       "naam": "Isenvi",
       "container_id": "8548f995-709c-4ae3-92e9-ceb9e39f77a6",
-      "actief": true
+      "actief": true,
+      "mailcampaigns": {
+        "account_id": 2669
+      }
     }
   ]
 }

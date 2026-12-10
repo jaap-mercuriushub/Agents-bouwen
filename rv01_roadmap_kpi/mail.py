@@ -2,8 +2,8 @@
 
 Mailcampaigns telt per winkel de omzet van bestellingen die aan een mailing worden toegeschreven
 (laatste open binnen het attributievenster, incl. btw). Eén Mailcampaigns-account hoort bij één
-webshop (config/webshops.json → "mailcampaigns": {"account_id": …}); de beheerder koppelt elk
-account één keer in Kwik (Roadmap → Koppel Mailcampaigns).
+webshop (config/webshops.json → "mailcampaigns": {"account_id": …}). Per account staat de API-sleutel
+in Railway (zie bronnen.mail_headers). Het rapport splitst de omzet zelf al per winkel (store_id).
 
 Bij drukte (bijv. rond Black Friday) geeft Mailcampaigns voor een winkel soms geen bedrag terug in
 plaats van een te laag bedrag. Dan vragen we die periode in kleinere stukken op, tot op de dag. Wat
@@ -71,9 +71,11 @@ async def _per_shop(
             opmerkingen.append(f"Mailcampaigns: mailomzet {maand} niet opgehaald ({e}).")
             continue
         shop = _shop_van(webshops, account)
+        if shop is not None and shop["id"] in waarden:
+            continue  # zelfde account via twee sleutels: één keer tellen
         if shop is None:
             opmerkingen.append(
-                f"Mailcampaigns-account {account} is gekoppeld maar hoort bij geen webshop. "
+                f"Mailcampaigns-account {account} hoort bij geen webshop. "
                 "Zet het account_id in config/webshops.json bij de juiste webshop."
             )
             continue
@@ -85,8 +87,8 @@ async def _per_shop(
             continue
         if shop.get("mailcampaigns"):
             opmerkingen.append(
-                f"{shop['naam']}: Mailcampaigns-account {shop['mailcampaigns'].get('account_id')} is niet gekoppeld in Kwik, "
-                "mailomzet ontbreekt. Klik in Kwik → Roadmap op 'Koppel Mailcampaigns'."
+                f"{shop['naam']}: geen werkende sleutel voor Mailcampaigns-account {shop['mailcampaigns'].get('account_id')}, "
+                f"mailomzet ontbreekt. Zet MAILCAMPAIGNS_{shop['id'].upper()} in Railway."
             )
         else:
             opmerkingen.append(f"{shop['naam']}: geen Mailcampaigns-account bekend (config/webshops.json), mailomzet ontbreekt.")
