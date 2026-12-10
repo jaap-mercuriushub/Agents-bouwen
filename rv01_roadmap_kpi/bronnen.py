@@ -297,6 +297,13 @@ def _mailsessies(webshops: list[dict[str, Any]], werk: Callable[[list[ToolAanroe
 
     from .mail import MC_MCP_URL
 
+    class Sessie(ClientSession):
+        # Het outputSchema van Mailcampaigns is zelf ongeldig (lege prefixItems), waardoor de
+        # standaardcontrole van de MCP-bibliotheek elke aanroep afkeurt. We lezen de velden zelf
+        # (mail.mailomzet) en controleren daar wat we gebruiken.
+        async def validate_tool_result(self, name: str, result: Any) -> None:
+            return None
+
     headers = mail_headers(webshops)
     fouten: list[str] = []
     if os.environ.get("OPSLAG") == "kwik":
@@ -315,7 +322,7 @@ def _mailsessies(webshops: list[dict[str, Any]], werk: Callable[[list[ToolAanroe
             for h in headers:
                 http = await stapel.enter_async_context(create_mcp_http_client(headers=h))
                 lees, schrijf = await stapel.enter_async_context(streamable_http_client(MC_MCP_URL, http_client=http))
-                sessie = await stapel.enter_async_context(ClientSession(lees, schrijf))
+                sessie = await stapel.enter_async_context(Sessie(lees, schrijf))
                 await sessie.initialize()
 
                 async def roep(naam: str, argumenten: dict[str, Any], _s=sessie) -> dict[str, Any]:

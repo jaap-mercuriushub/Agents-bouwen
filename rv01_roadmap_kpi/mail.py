@@ -53,6 +53,12 @@ async def mailomzet(roep: ToolAanroeper, van: date, tot: date) -> tuple[int | No
     return account, bedragen, gaten
 
 
+def _heeft_sleutel(shop: dict[str, Any]) -> bool:
+    from .bronnen import mail_headers
+
+    return bool(mail_headers([shop]))
+
+
 def _shop_van(webshops: list[dict[str, Any]], account: int | None) -> dict[str, Any] | None:
     return next((s for s in webshops if (s.get("mailcampaigns") or {}).get("account_id") == account), None)
 
@@ -85,7 +91,13 @@ async def _per_shop(
     for shop in webshops:
         if not shop.get("actief", True) or shop["id"] in waarden:
             continue
-        if shop.get("mailcampaigns"):
+        if shop.get("mailcampaigns") and _heeft_sleutel(shop):
+            opmerkingen.append(
+                f"{shop['naam']}: MAILCAMPAIGNS_{shop['id'].upper()} staat in Railway, maar de mailomzet van "
+                f"account {shop['mailcampaigns'].get('account_id')} kwam niet binnen (zie de melding hierboven, "
+                "of de sleutel hoort bij een ander bedrijf of is verlopen)."
+            )
+        elif shop.get("mailcampaigns"):
             opmerkingen.append(
                 f"{shop['naam']}: geen werkende sleutel voor Mailcampaigns-account {shop['mailcampaigns'].get('account_id')}, "
                 f"mailomzet ontbreekt. Zet MAILCAMPAIGNS_{shop['id'].upper()} in Railway."
